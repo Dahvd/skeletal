@@ -73,8 +73,9 @@ export default function CreditsModal({ puzzles, dateKey, onClose }) {
         </header>
         <p>
           A new specimen is buried each day. Dig through five strata or guess early: every wrong
-          guess or dig clears one more layer. Everyone gets the same specimen and the same dig
-          pattern on the same date.
+          guess or dig clears one more layer. Stuck? The 🧭 habitat hint is free, but it&apos;s noted
+          in your shared result. Everyone gets the same specimen and the same dig pattern on the
+          same date.
         </p>
         <h3>Specimen images</h3>
         {todayPending > 0 && (

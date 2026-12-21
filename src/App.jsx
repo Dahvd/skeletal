@@ -35,6 +35,7 @@ export default function App() {
   const [game, setGame] = useState(() => loadGame(category, dateKey));
   const [stats, setStats] = useState(() => loadStats(category, dateKey));
   const [message, setMessage] = useState('');
+  const [hintJustShown, setHintJustShown] = useState(false);
 
   const puzzle = useMemo(() => dailyPuzzle(category, dateKey), [category, dateKey]);
   const seed = `${dateKey}-${category}`;
@@ -73,6 +74,15 @@ export default function App() {
   );
 
   const playing = game.status === 'playing';
+
+  // Optional habitat hint: free (no layer cost) but recorded, and shown in the share result.
+  const onHint = () => {
+    if (!playing || game.hintUsed) return;
+    update({ ...game, hintUsed: true });
+    // Flash the badge above the board so the reveal is noticed in both places.
+    setHintJustShown(true);
+    setTimeout(() => setHintJustShown(false), 1600);
+  };
 
   const onDig = () => {
     if (!playing || game.layer >= LAYER_COUNT) return;
@@ -140,7 +150,13 @@ export default function App() {
       )}
 
       <div className="board-head">
-        <span className="badge">{puzzle.habitat_group}</span>
+        {!playing || game.hintUsed ? (
+          <span className={hintJustShown ? 'badge flash' : 'badge'} title="Habitat">
+            🧭 {puzzle.habitat_group}
+          </span>
+        ) : (
+          <span className="badge hidden-hint">🧭 Habitat hidden</span>
+        )}
         <span className="layer-label">
           Layer {playing ? game.layer : LAYER_COUNT}/{LAYER_COUNT}
           {pct !== null && <> · ~{pct}% exposed</>}
@@ -178,6 +194,16 @@ export default function App() {
         <>
           <GuessInput index={index} onGuess={onGuess} onUnknown={onUnknown} disabled={!playing} />
           <div className="actions">
+            {game.hintUsed ? (
+              // The answer appears where the player tapped, not only up at the badge.
+              <span className={hintJustShown ? 'hint-revealed flash' : 'hint-revealed'} role="status">
+                🧭 Habitat: <strong>{puzzle.habitat_group}</strong>
+              </span>
+            ) : (
+              <button className="btn" onClick={onHint} title="Free, but noted in your shared result">
+                🧭 Habitat hint
+              </button>
+            )}
             <button className="btn" onClick={onDig} disabled={game.layer >= LAYER_COUNT}>
               ⛏ Dig deeper
             </button>

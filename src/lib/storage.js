@@ -26,7 +26,7 @@ function cat(data, category) {
 /** Saved game for a date, or a fresh one. history items: 'dig' | 'miss' | 'win' */
 export function loadGame(category, dateKey) {
   const c = cat(load(), category);
-  return c.games[dateKey] || { layer: 1, history: [], guesses: [], status: 'playing' };
+  return c.games[dateKey] || { layer: 1, history: [], guesses: [], status: 'playing', hintUsed: false };
 }
 
 export function saveGame(category, dateKey, game) {

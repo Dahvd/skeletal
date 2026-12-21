@@ -27,6 +27,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - uses: actions/configure-pages@v4
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -38,5 +39,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # actions/deploy-pages can intermittently report "found 0 artifacts" for an upload that
+      # just finished (actions/deploy-pages#451). A short wait avoids it. If a deploy does fail,
+      # push a new commit rather than using "Re-run": a re-run re-uploads the artifact and
+      # triggers a different "multiple artifacts" error. (Same fix as the Meridian project.)
+      - run: sleep 20
       - id: deployment
         uses: actions/deploy-pages@v4

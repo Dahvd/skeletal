@@ -11,7 +11,8 @@ export function shareText({ game, category, dateKey, streak, layerCount }) {
   const lines = [
     `Skeletal 🦴 ${label} ${dateKey}`,
     cells.join(''),
-    won ? `Unearthed at Layer ${game.layer}/${layerCount}` : `Still buried (X/${layerCount})`,
+    (won ? `Unearthed at Layer ${game.layer}/${layerCount}` : `Still buried (X/${layerCount})`) +
+      (game.hintUsed ? ' · 🧭 hint used' : ''),
   ];
   if (streak > 0) lines.push(`🔥 ${streak}-day streak`);
   return lines.join('\n');
