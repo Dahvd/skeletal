@@ -1,3 +1,9 @@
 node_modules
 dist
 .DS_Store
+
+# Image pipeline working files (originals are re-downloadable from specimens.manifest.json)
+raw_images/candidates/
+raw_images/review/
+raw_images/chosen/
+.venv/

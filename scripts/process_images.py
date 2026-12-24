@@ -11,24 +11,21 @@ substring of the raw filename and names the output file from puzzles.json.
 """
 from __future__ import annotations
 
-import io
 import json
-import re
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from scipy import ndimage
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pipeline import extract  # noqa: E402
+from pipeline.extract import load  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "raw_images"
 OUT = ROOT / "public" / "images"
 PUZZLES = json.loads((ROOT / "src" / "data" / "puzzles.json").read_text())
-
-CANVAS = (1200, 800)
-FIT = (1040, 680)
 
 # method:
 #   'threshold' - light bones on a dark background: alpha from brightness.
@@ -59,167 +56,11 @@ SPECS = [
 ]
 
 
-# ---------------------------------------------------------------- loading
-
-def strip_svg_text(svg_bytes: bytes) -> bytes:
-    """Remove <text>/<tspan> (any namespace) so labels never become 'bone' pixels."""
-    root = ET.fromstring(svg_bytes)
-    for parent in root.iter():
-        for child in list(parent):
-            tag = child.tag.rsplit("}", 1)[-1]
-            if tag in ("text", "tspan"):
-                parent.remove(child)
-    return ET.tostring(root)
-
-
-def load(path: Path) -> Image.Image:
-    if path.suffix.lower() == ".svg":
-        try:
-            import cairosvg
-        except ImportError:
-            sys.exit("cairosvg is needed for .svg inputs: pip install cairosvg")
-        png = cairosvg.svg2png(bytestring=strip_svg_text(path.read_bytes()), output_width=2400)
-        return Image.open(io.BytesIO(png)).convert("RGBA")
-    return Image.open(path).convert("RGBA")
-
-
-# ---------------------------------------------------------------- masks
-
-def luminance(rgb: np.ndarray) -> np.ndarray:
-    return rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587 + rgb[..., 2] * 0.114
-
-
-def clean_components(mask: np.ndarray, min_area: int, drop_edge: bool = True,
-                     drop_lines: bool = False) -> np.ndarray:
-    """Keep connected blobs that are big enough and (optionally) don't touch the border."""
-    labels, n = ndimage.label(mask, structure=np.ones((3, 3)))
-    if n == 0:
-        return mask
-    areas = ndimage.sum(mask, labels, index=np.arange(1, n + 1))
-    keep = areas >= min_area
-    if drop_edge:
-        edge = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
-        edge = edge[edge > 0]
-        keep[edge - 1] = False
-    if drop_lines:
-        for i, sl in enumerate(ndimage.find_objects(labels)):
-            h, w = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
-            if w > 0.08 * mask.shape[1] and h < max(14, w / 30):
-                keep[i] = False
-    return keep[labels - 1] & (labels > 0)
-
-
-def threshold_alpha(img: Image.Image, spec: dict) -> Image.Image:
-    arr = np.asarray(img).astype(np.float32)
-    lum = luminance(arr[..., :3])
-    lo, hi = spec["lo"], spec["hi"]
-    soft = np.clip((lum - lo) / (hi - lo), 0, 1)
-    core = clean_components(lum >= (lo + hi) / 2, spec["min_area"],
-                            drop_lines=spec.get("drop_lines", False))
-    # Let the soft ramp extend 2px past the solid core for anti-aliased edges.
-    near = ndimage.binary_dilation(core, iterations=2)
-    alpha = soft * near
-    alpha[alpha < 0.04] = 0
-    out = arr.copy()
-    out[..., 3] = alpha * 255
-    return Image.fromarray(out.astype(np.uint8), "RGBA")
-
-
-_sessions: dict = {}
-
-
-def keep_largest_blob(mask: np.ndarray, bridge: int = 6) -> np.ndarray:
-    """Largest blob, after bridging small gaps so a skeleton's loose bones stay together."""
-    labels, n = ndimage.label(ndimage.binary_dilation(mask, iterations=bridge))
-    if n <= 1:
-        return mask
-    areas = ndimage.sum(mask, labels, index=np.arange(1, n + 1))
-    return mask & (labels == (np.argmax(areas) + 1))
-
-
-def rembg_alpha(img: Image.Image, spec: dict) -> Image.Image:
-    from rembg import new_session, remove
-    model = spec.get("model", "birefnet-general-lite")
-    if model not in _sessions:
-        _sessions[model] = new_session(model)
-    cut = remove(img.convert("RGB"), session=_sessions[model])
-    arr = np.asarray(cut).astype(np.float32)
-    solid = arr[..., 3] > 128
-    keep = clean_components(solid, spec["min_area"], drop_edge=False)
-    if spec.get("keep_largest"):
-        keep = keep_largest_blob(keep)
-    near = ndimage.binary_dilation(keep, iterations=2)
-    arr[..., 3] *= near
-    arr[..., 3][arr[..., 3] < 10] = 0
-    return Image.fromarray(arr.astype(np.uint8), "RGBA")
-
-
-# ---------------------------------------------------------------- layout
-
-def brighten(img: Image.Image) -> Image.Image:
-    """Stretch the opaque pixels' brightness, lift shadows, and warm toward bone colour."""
-    arr = np.asarray(img).astype(np.float32)
-    rgb, a = arr[..., :3], arr[..., 3]
-    lum = luminance(rgb)
-    vis = a > 128
-    lo, hi = np.percentile(lum[vis], [2, 98])
-    t = np.clip((lum - lo) / max(hi - lo, 1), 0, 1) ** 0.6  # 0..1, shadows lifted
-    shade = (60 + 175 * t)[..., None]                      # target brightness 60..235
-    bone = np.array([1.0, 0.94, 0.82])                     # warm bone tint
-    chroma = rgb / np.maximum(lum[..., None], 1)            # keep a little original colour
-    out = shade * (0.75 * bone + 0.25 * np.clip(chroma, 0, 1.5))
-    arr[..., :3] = np.clip(out, 0, 255)
-    return Image.fromarray(arr.astype(np.uint8), "RGBA")
-
-
-def fit_on_canvas(img: Image.Image) -> Image.Image:
-    bbox = img.getchannel("A").getbbox()
-    if not bbox:
-        raise ValueError("no opaque pixels left after background removal")
-    img = img.crop(bbox)
-    scale = min(FIT[0] / img.width, FIT[1] / img.height)
-    size = (max(1, round(img.width * scale)), max(1, round(img.height * scale)))
-    # Resize in premultiplied alpha so edges don't pick up dark/light halos.
-    img = img.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA")
-    canvas = Image.new("RGBA", CANVAS, (0, 0, 0, 0))
-    canvas.paste(img, ((CANVAS[0] - size[0]) // 2, (CANVAS[1] - size[1]) // 2), img)
-    return canvas
-
-
-def drop_dark_specks(img: Image.Image, max_area: int = 1500, max_lum: float = 90) -> Image.Image:
-    """For light-bone-on-dark sources: remove small, dark leftover fragments (board edges,
-    screw glints). They would otherwise count as 'bone' and attract reveal pockets."""
-    arr = np.asarray(img).copy()
-    a = arr[..., 3]
-    labels, n = ndimage.label(a > 0, structure=np.ones((3, 3)))
-    if n == 0:
-        return img
-    idx = np.arange(1, n + 1)
-    area = ndimage.sum(np.ones_like(a), labels, idx)
-    lum = ndimage.mean(luminance(arr[..., :3].astype(np.float32)), labels, idx)
-    bad = (area < max_area) & (lum < max_lum)
-    arr[..., 3][bad[labels - 1] & (labels > 0)] = 0
-    return Image.fromarray(arr, "RGBA")
-
-
 def process(path: Path, spec: dict) -> Image.Image:
-    img = load(path)
-    if "crop" in spec:
-        l, t, r, b = spec["crop"]
-        img = img.crop((round(l * img.width), round(t * img.height),
-                        round(r * img.width), round(b * img.height)))
-    if path.suffix.lower() != ".svg":
-        img = threshold_alpha(img, spec) if spec["method"] == "threshold" else rembg_alpha(img, spec)
-    if spec.get("brighten"):
-        img = brighten(img)
-    if spec.get("flip"):
-        img = img.transpose(Image.FLIP_LEFT_RIGHT)
-    if spec.get("rotate"):
-        img = img.rotate(spec["rotate"], expand=True, resample=Image.BICUBIC)
-    out = fit_on_canvas(img)
-    if spec["method"] == "threshold":
-        out = drop_dark_specks(out)
-    return out
+    # Shared extraction code lives in scripts/pipeline/extract.py. These hand-tuned specs
+    # never auto-brighten unless asked, so the original 7 images come out unchanged.
+    _, final = extract.process(extract.load(path), {**spec, "brighten": spec.get("brighten", False)})
+    return final
 
 
 # ---------------------------------------------------------------- preview

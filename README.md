@@ -9,16 +9,41 @@ npm run build     # static site in dist/ (works from any sub-path; base is './')
 ```
 
 ## Adding specimen images
-Drop transparent, right-facing PNG cutouts (ideally 1200x800) at the paths in
-`src/data/puzzles.json` → `image_path`, e.g. `public/images/bat.png`.
-Until a file exists, a generic SVG placeholder skeleton is used. Then replace each
-`PASTE_*_FILE_PAGE_URL` with the Wikimedia Commons file page URL; the Credits modal
-links it automatically.
+Images come from Wikimedia Commons through a three-step pipeline (Python; install with
+`python3 -m venv .venv && .venv/bin/pip install -r scripts/requirements.txt`):
+
+1. **Find**: `python scripts/find_candidates.py --list scripts/lists/test20.txt` (or
+   `--animals "Horse,Cat"`). Downloads up to 10 photos per animal into
+   `raw_images/candidates/<slug>/`, keeping only safe licenses (CC0, public domain,
+   CC BY, CC BY-SA) and skipping drawings, fossils, X-rays and skull-only shots where
+   it can. The photo already in the game is always included.
+2. **Pick**: `python scripts/review_server.py`, then open http://localhost:8765. Click a
+   photo per animal (or Skip) and Save. `?filter=todo` shows only unpicked animals.
+3. **Cut out**: `python scripts/apply_picks.py --preview` makes cutouts in
+   `raw_images/review/preview/` with a contact sheet (`sheet.png`) and leaves the game
+   untouched. Without `--preview` it writes `public/images/<slug>.webp` and records
+   source, creator, license and changes in `specimens.manifest.json`.
+
+Per-animal cleanup settings live in `raw_images/review/picks.json` under `spec`:
+`crop`, `method`/`model` (threshold or rembg), `cut_below` (cut off a stand),
+`erase` and `rods` boxes, `rod_lines` (slanted mounting rods), `bone_only`,
+`brighten`. Boxes are shares of the specimen's bounding box.
+
+Then add or update the row in `src/data/puzzles.json` (credit fields come from the
+manifest; `fact_source` must be a page that states the fun fact). Missing images fall
+back to a generic SVG placeholder.
 
 ## How the daily puzzle is chosen
 Seed = `<local YYYY-MM-DD>-<category>` (e.g. `2026-12-21-modern`).
 1. A row whose `date` equals today is used.
 2. Otherwise the category's rows rotate by day count from the earliest `date`.
+
+**Practice mode** (the Daily | Practice switch) serves random specimens, never today's
+daily, cycling through all of them before repeating. It never touches streaks or stats
+and saves its own progress under `skeletal:practice:v1`. While testing,
+`PRACTICE_INCLUDES_DAILY` in `src/lib/daily.js` is `true`, so practice can serve every
+specimen. Set it to `false` once there are enough `pool: "practice"` rows, so practice
+can't spoil upcoming dailies.
 
 ## Data files
 - `src/data/puzzles.json`: puzzle rows (schema as in the brief).
@@ -41,6 +66,22 @@ and future ones are just counted. The solved screen always shows the image credi
 Add rows with `"category": "prehistoric"` (and decoys if wanted), then set
 `enabled: true` for it in `CATEGORIES` in `src/lib/daily.js`. Tabs appear once 2+
 categories are enabled. Streaks and saves are already tracked per category.
+
+## Brushes and family-tree hints
+
+Players see each reveal step as a **brush**: one more pass of sweeping dirt off the whole
+specimen. The code still calls a step a "layer" (`game.layer`, `LAYER_COUNT`), so saved games
+from before the redesign keep working. The dirt is one flat soil texture seen from above
+(`src/lib/strata.js`), so nothing suggests the bones sit at different depths.
+
+**Family-tree hints** are off by default and switched on under How to play → Settings, or with
+a link: `?hints=1` turns them on, `?hints=0` off. After a wrong guess they say whether it shares
+the specimen's class (mammal, bird…) or broad group (carnivores, rodents…), never anything
+closer. The groups live in `src/lib/taxonomy.js`; every guessable animal must be listed there,
+and a new animal without an entry just gets no hint. A game where hints were on is marked
+in the share text.
+
+Share squares: 🟫 a brush, ❌ a wrong guess, 🦴 where you found it, ⬜ brushes you didn't need.
 
 ## Reveal system (`src/lib/reveal.js`)
 Image → 300x200 grid of 4px cells, counting alpha>0 pixels per cell. Every cell gets one

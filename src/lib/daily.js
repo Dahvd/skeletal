@@ -24,9 +24,11 @@ export function dayDiff(a, b) {
   return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86400000);
 }
 
+/** Puzzles that can be scheduled as dailies. `pool: "practice"` rows are kept out so
+ *  practice mode can never spoil a future daily. */
 export function puzzlesFor(category) {
   return puzzles
-    .filter((p) => p.category === category)
+    .filter((p) => p.category === category && (p.pool ?? 'daily') === 'daily')
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -46,11 +48,30 @@ export function dailyPuzzle(category, dateKey) {
   return list[idx];
 }
 
+/**
+ * While the game is in testing, practice can serve every specimen (the daily ones too),
+ * so testers can play the whole library. Set this to false once the library is big
+ * enough: practice then draws only from `pool: "practice"` rows and never spoils a daily.
+ */
+export const PRACTICE_INCLUDES_DAILY = true;
+
+/** Specimens practice mode may serve. Today's daily is always left out. */
+export function practicePool(category, dateKey) {
+  const today = dailyPuzzle(category, dateKey);
+  return puzzles.filter(
+    (p) =>
+      p.category === category &&
+      p !== today &&
+      (PRACTICE_INCLUDES_DAILY || p.pool === 'practice'),
+  );
+}
+
 /** Every guessable species for a category: real puzzle rows plus decoys. */
 export function guessPool(category) {
   const seen = new Set();
   const out = [];
-  for (const row of [...puzzlesFor(category), ...decoys.filter((d) => d.category === category)]) {
+  const all = puzzles.filter((p) => p.category === category); // both pools are guessable
+  for (const row of [...all, ...decoys.filter((d) => d.category === category)]) {
     if (seen.has(row.common_name)) continue;
     seen.add(row.common_name);
     out.push({
@@ -69,4 +90,16 @@ export function parseBox(str) {
   if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return null;
   const [x, y, w, h] = parts;
   return { x, y, w, h };
+}
+
+/** Day number of a category's daily dig, counting its first scheduled day as No. 1. */
+export function dailyNumber(category, dateKey) {
+  const list = puzzlesFor(category);
+  return list.length ? dayDiff(list[0].date, dateKey) + 1 : 1;
+}
+
+/** "DEC 23" style label for a YYYY-MM-DD key. */
+export function shortDate(dateKey) {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
 }

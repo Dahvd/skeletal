@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Skeletal: specimen review</title>
+<link rel="stylesheet" href="/scripts/review/review.css" />
+</head>
+<body>
+<header class="bar">
+  <div>
+    <h1>Specimen review</h1>
+    <p id="summary" class="muted">Loading…</p>
+  </div>
+  <nav id="filters" class="filters"></nav>
+  <div class="save">
+    <span id="dirty" class="muted"></span>
+    <button id="save" class="btn primary">Save choices</button>
+  </div>
+</header>
+<p class="help muted">
+  Click any candidate to make it the pick. ★ marks the suggested pick, ✓ your choice.
+  “Skip” leaves the animal out of the game (it stays a guessable wrong answer).
+  Nothing changes in the game until choices are saved and applied.
+</p>
+<main id="list"></main>
+<script src="/scripts/review/review.js"></script>
+</body>
+</html>

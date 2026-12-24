@@ -1,0 +1,21 @@
+# Phase 2 test run: the current 7 (to look for better photos) plus a mix of groups.
+Bat
+Penguin
+Frog
+Tortoise
+Flamingo
+Giraffe
+Platypus
+Horse
+Dog
+Cat
+Elephant
+Owl
+Eagle
+Crocodile
+Snake
+Kangaroo
+Gorilla
+Dolphin
+Deer
+Ostrich

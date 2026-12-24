@@ -1,0 +1,7 @@
+# Image pipeline (scripts/*.py). Install into a virtualenv:
+#   python3 -m venv .venv && .venv/bin/pip install -r scripts/requirements.txt
+pillow
+numpy
+scipy
+requests
+rembg[cpu]
