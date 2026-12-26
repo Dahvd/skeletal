@@ -67,19 +67,15 @@ Add rows with `"category": "prehistoric"` (and decoys if wanted), then set
 `enabled: true` for it in `CATEGORIES` in `src/lib/daily.js`. Tabs appear once 2+
 categories are enabled. Streaks and saves are already tracked per category.
 
-## Brushes and family-tree hints
+## Brushes
 
 Players see each reveal step as a **brush**: one more pass of sweeping dirt off the whole
 specimen. The code still calls a step a "layer" (`game.layer`, `LAYER_COUNT`), so saved games
 from before the redesign keep working. The dirt is one flat soil texture seen from above
-(`src/lib/strata.js`), so nothing suggests the bones sit at different depths.
-
-**Family-tree hints** are off by default and switched on under How to play → Settings, or with
-a link: `?hints=1` turns them on, `?hints=0` off. After a wrong guess they say whether it shares
-the specimen's class (mammal, bird…) or broad group (carnivores, rodents…), never anything
-closer. The groups live in `src/lib/taxonomy.js`; every guessable animal must be listed there,
-and a new animal without an entry just gets no hint. A game where hints were on is marked
-in the share text.
+(`src/lib/strata.js`), so nothing suggests the bones sit at different depths. Even on the
+last brush only the bones and a ragged margin around them are cleared: the rest of the board
+stays buried, so a fully uncovered skeleton still looks like a dig in progress. Once the game is over the
+rest of the dirt crumbles away.
 
 Share squares: 🟫 a brush, ❌ a wrong guess, 🦴 where you found it, ⬜ brushes you didn't need.
 
@@ -96,7 +92,8 @@ are nested and the board animates as a continuous crumble between them.
   empty ground, and slowly inside the avoid box on layers 1–2.
 - Only rock within a ragged 8–24px margin of bone is cleared on layers 1–4, so pockets
   are trenches that follow the skeleton rather than holes in empty ground. Layer 5
-  sweeps away the rest.
+  brushes off the rest of the bones; ground beyond the margin stays buried (orders from `NEVER`)
+  until the game ends, when the board animates to `CLEAR_ALL`.
 - Orders are resampled to a 2px grid (warped weighted median) for smooth, crumbly edges.
 
 Tuning: run `npm run dev` and open `/debug.html` to see every specimen at all 5 layers.

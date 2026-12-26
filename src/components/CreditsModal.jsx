@@ -36,7 +36,7 @@ export function Credit({ puzzle }) {
  * Credits without spoilers: only specimens already dug up are named. Today's puzzle is
  * credited once it's finished; later ones are just counted.
  */
-export default function CreditsModal({ puzzles, dateKey, settings, onSettings, firstVisit, onClose }) {
+export default function CreditsModal({ puzzles, dateKey, firstVisit, onClose }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -109,25 +109,6 @@ export default function CreditsModal({ puzzles, dateKey, settings, onSettings, f
             Start digging
           </button>
         )}
-
-        <h3>Settings</h3>
-        <label className="setting">
-          <span>
-            <strong>Family-tree hints</strong>
-            <span className="muted small">
-              After a wrong guess, say how closely it&apos;s related: same class (mammal, bird…), or the
-              same broad group (carnivores, rodents…). Never closer than that: the bones still decide.
-              Noted in your shared result.
-            </span>
-          </span>
-          <input
-            type="checkbox"
-            role="switch"
-            className="switch"
-            checked={!!settings?.treeHints}
-            onChange={(e) => onSettings?.({ treeHints: e.target.checked })}
-          />
-        </label>
 
         <h3>Specimen photos</h3>
         {todayPending > 0 && (

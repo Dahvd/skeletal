@@ -11,7 +11,8 @@
 // using a noisy Dijkstra flood over a "crack" cost field. The flood runs cheaply along bone and expensively across empty background,
 // and only cells within a ragged margin of bone are cleared: pockets become trenches
 // that hug the skeleton instead of holes in empty ground. Each layer grows until its
-// share of bone pixels hits the target. Layer 5 sweeps away everything left.
+// share of bone pixels hits the target. Layer 5 brushes off the rest of the skeleton but
+// keeps the same ragged margin: ground away from the bones stays buried (order NEVER).
 //
 // For rendering, the cell orders are resampled to a finer 2px grid (weighted median
 // with a warped, jittered lookup) so pocket edges are smooth and crumbly, not blocky.
@@ -29,6 +30,10 @@ export const LAYER_TARGETS = [0.135, 0.3, 0.5, 0.75, 1];
 export const LAYER_COUNT = LAYER_TARGETS.length;
 /** Each layer's orders fill [l, l + ORDER_SPAN]; the gap up to l + 1 keeps edges crisp. */
 export const ORDER_SPAN = 0.9;
+/** Ground far from any bone gets orders from NEVER up: still buried on the last brush. */
+export const NEVER = LAYER_COUNT + 1;
+/** Progress that clears the whole board, once the game is over. */
+export const CLEAR_ALL = NEVER + 1;
 
 const N = GW * GH;
 const MIN_CENTER_DIST = 0.35 * CANVAS_W; // 420 px, Layer 1
@@ -310,7 +315,7 @@ export function buildLayers({ counts, total }, seed, avoidBox) {
       const [d, i] = heap.pop();
       if (done[i] || d > dist[i]) continue;
       done[i] = 1;
-      if (!revealed[i] && (diggable[i] || target === Infinity)) {
+      if (!revealed[i] && diggable[i]) {
         revealed[i] = 1;
         bone += counts[i];
         dug.push(i, d);
@@ -365,8 +370,13 @@ export function buildLayers({ counts, total }, seed, avoidBox) {
     assignOrder(l, widen);
     coverage.push(bone / total);
   }
-  // Final layer: everything left, crumbling outward from the pockets.
+  // Final layer: the rest of the skeleton (every bone cell is diggable), crumbling outward
+  // from the pockets. Ground beyond the margin stays buried.
   assignOrder(LAYER_COUNT - 1, flood([], true, null, Infinity));
+  // After the result it crumbles away outward from the trenches.
+  let far = 1;
+  for (let i = 0; i < N; i++) if (!revealed[i]) far = Math.max(far, toBone[i]);
+  for (let i = 0; i < N; i++) if (!revealed[i]) order[i] = NEVER + ORDER_SPAN * (toBone[i] / far);
   coverage.push(1);
 
   return { order, fineOrder: resample(order, seed), coverage, centers };

@@ -31,7 +31,7 @@ export function shareText({ game, puzzle, category, dateKey, number, streak }) {
   const cells = resultCells(game, puzzle).map((c) => EMOJI[c.kind]);
   const won = game.status === 'won';
   const label = category ? ` · ${category[0].toUpperCase()}${category.slice(1)}` : '';
-  const extras = [game.hintUsed && '🧭 habitat hint', game.treeHints && '🌳 family-tree hints'].filter(Boolean);
+  const extras = [game.hintUsed && '🧭 habitat hint'].filter(Boolean);
   const lines = [
     `Skeletal 🦴 No. ${number}${label} · ${longDate(dateKey)}`,
     cells.join(''),

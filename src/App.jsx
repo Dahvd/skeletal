@@ -17,7 +17,7 @@ import {
 } from './lib/daily.js';
 import { buildIndex } from './lib/match.js';
 import { loadSpecimen } from './lib/image.js';
-import { boneGrid, buildLayers, LAYER_COUNT } from './lib/reveal.js';
+import { boneGrid, buildLayers, CLEAR_ALL, LAYER_COUNT } from './lib/reveal.js';
 import { loadGame, loadStats, saveGame } from './lib/storage.js';
 import { loadPractice, nextPractice, savePractice } from './lib/practice.js';
 import { loadSettings, saveSettings } from './lib/settings.js';
@@ -130,15 +130,6 @@ export default function App() {
   );
 
   const playing = game.status === 'playing';
-  // Family-tree hints show if they're switched on, or were on for a guess in this game.
-  const treeHints = settings.treeHints || !!game.treeHints;
-  const missCount = game.guesses.length - (game.status === 'won' ? 1 : 0);
-
-  // Switching hints on mid-game reveals closeness for guesses already made: note that.
-  useEffect(() => {
-    if (settings.treeHints && playing && missCount > 0 && !game.treeHints) update({ ...game, treeHints: true });
-  }, [settings.treeHints, playing, missCount, game, update]);
-
   // Optional habitat hint: free (no brush cost) but recorded, and shown in the share result.
   const onHint = () => {
     if (!playing || game.hintUsed) return;
@@ -169,11 +160,10 @@ export default function App() {
       update({ ...game, guesses, history: [...game.history, 'win'], status: 'won' });
       return;
     }
-    const marked = settings.treeHints ? { treeHints: true } : {};
     if (game.layer >= LAYER_COUNT) {
-      update({ ...game, ...marked, guesses, history: [...game.history, 'miss'], status: 'lost' });
+      update({ ...game, guesses, history: [...game.history, 'miss'], status: 'lost' });
     } else {
-      update({ ...game, ...marked, guesses, layer: game.layer + 1, history: [...game.history, 'miss'] });
+      update({ ...game, guesses, layer: game.layer + 1, history: [...game.history, 'miss'] });
     }
   };
 
@@ -215,7 +205,7 @@ export default function App() {
           <span className="pill" title={`Current streak · best ${stats.maxStreak}`} aria-label={`Streak ${stats.streak}`}>
             <FlameIcon /> {stats.streak}
           </span>
-          <button className="round-btn" onClick={() => setShowAbout(true)} aria-label="How to play, settings and credits">
+          <button className="round-btn" onClick={() => setShowAbout(true)} aria-label="How to play and credits">
             <InfoIcon />
           </button>
         </div>
@@ -252,7 +242,7 @@ export default function App() {
             seed={dig.seed}
             specimen={dig.specimen}
             fineOrder={dig.fineOrder}
-            progress={brush}
+            progress={playing ? brush : CLEAR_ALL}
             label={`Excavation site, brush ${brush} of ${LAYER_COUNT}`}
           />
         ) : (
@@ -304,7 +294,7 @@ export default function App() {
               {message}
             </p>
           )}
-          <FieldNotes guesses={game.guesses} answer={puzzle.common_name} treeHints={treeHints} playing />
+          <FieldNotes guesses={game.guesses} answer={puzzle.common_name} playing />
         </>
       ) : (
         <>
@@ -315,16 +305,15 @@ export default function App() {
             number={isPractice ? null : number}
             dateKey={dateKey}
             share={isPractice ? null : share}
-            treeHints={!!game.treeHints}
             onNext={isPractice ? onNextPractice : null}
           />
-          {pastMisses && <FieldNotes guesses={game.guesses} answer={puzzle.common_name} treeHints={treeHints} />}
+          {pastMisses && <FieldNotes guesses={game.guesses} answer={puzzle.common_name} />}
         </>
       )}
 
       <footer>
         <button className="link" onClick={() => setShowAbout(true)}>
-          How to play · Settings · Credits
+          How to play · Credits
         </button>
       </footer>
 
@@ -332,8 +321,6 @@ export default function App() {
         <CreditsModal
           puzzles={ALL_PUZZLES}
           dateKey={dateKey}
-          settings={settings}
-          onSettings={changeSettings}
           firstVisit={!settings.seenIntro}
           onClose={closeAbout}
         />
