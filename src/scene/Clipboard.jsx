@@ -1,15 +1,10 @@
-// Prototype page: the real game on a field clipboard, with the animated dig site around it.
-// Dev only (open /scene.html); the live game (index.html) is untouched.
-//   ?hour=19    preview a time of day (0-24)
-//   ?act=lunch  he always stops for lunch at the campfire
-import { StrictMode, useEffect, useRef, useState } from 'react';
-import { createRoot } from 'react-dom/client';
+// The game on a field clipboard, centered over the dig site (wide screens). Once the day's
+// dig is done you can fling the clipboard into the scene; the archaeologist reads it.
+// On narrow screens the frame is hidden and it's just the game.
+import { useEffect, useRef, useState } from 'react';
 import App from '../App.jsx';
-import Scene from './Scene.jsx';
 import { subscribeDig, onClip, emitClip } from '../lib/digEvents.js';
 import { boardLanding } from './engine.js';
-import '../styles.css';
-import './scene.css';
 
 const WIDE = '(min-width: 1100px)';
 const REST = 'rotate(-0.5deg)';
@@ -35,7 +30,7 @@ function TapeLabel() {
  * The clipboard. Once the day's dig is done you can grab it by its frame and fling it into the
  * dig site; the archaeologist picks it up and reads your result. A button brings it back.
  */
-function Clipboard() {
+export default function Clipboard() {
   const ref = useRef(null);
   const drag = useRef(null);
   const [done, setDone] = useState(false);
@@ -155,12 +150,3 @@ function Clipboard() {
     </>
   );
 }
-
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <Scene />
-    <div className="clip-wrap">
-      <Clipboard />
-    </div>
-  </StrictMode>,
-);

@@ -1,6 +1,10 @@
-/* Dig site prototype: scene behind, game on a clipboard. Narrow screens get the plain game. */
+/* Dig site: scene behind, game on a clipboard. Narrow screens get the plain game. */
 
-.scene-canvas { display: none; }
+.scene-canvas,
+.clip-board,
+.clip-under,
+.clip-clamp,
+.clip-tape { display: none; }
 
 @media (min-width: 1100px) {
   body { background: #c99459; }
@@ -35,6 +39,10 @@
     flex-direction: column;
     transform: rotate(-0.5deg);
   }
+  .clip-board,
+  .clip-under,
+  .clip-clamp,
+  .clip-tape { display: block; }
   .clip-board {
     position: absolute;
     inset: -30px -22px -24px -22px;

@@ -1,7 +1,8 @@
 // Shared helpers for the dig-site scene: math, time of day and the layout.
 
 export const TAU = Math.PI * 2;
-export const params = new URLSearchParams(window.location.search);
+// preview options (?hour=, ?act=) only in dev, so the live site always runs on real time
+export const params = new URLSearchParams(import.meta.env.DEV ? window.location.search : '');
 /** Preview one free-time activity every time, e.g. ?act=lunch (lunch, coffee, doze, rules, stakes). */
 export const FORCE = params.get('act');
 
