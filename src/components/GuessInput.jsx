@@ -7,7 +7,7 @@ import { resolveGuess } from '../lib/match.js';
  *   onGuess(commonName)  a resolved guess
  *   onUnknown(text)      nothing close to a known animal
  */
-export default function GuessInput({ index, onGuess, onUnknown, disabled }) {
+export default function GuessInput({ index, onGuess, onUnknown, onFocus, disabled }) {
   const [text, setText] = useState('');
   const [suggestions, setSuggestions] = useState(null);
   const inputRef = useRef(null);
@@ -64,6 +64,7 @@ export default function GuessInput({ index, onGuess, onUnknown, disabled }) {
             setSuggestions(null);
           }}
           onKeyDown={(e) => e.key === 'Escape' && setSuggestions(null)}
+          onFocus={onFocus}
         />
         <button type="submit" className="btn primary" disabled={disabled || !text.trim()}>
           Guess

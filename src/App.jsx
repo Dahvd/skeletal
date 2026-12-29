@@ -22,7 +22,7 @@ import { boneGrid, buildLayers, CLEAR_ALL, LAYER_COUNT } from './lib/reveal.js';
 import { freshGame, loadGame, loadStats, resetGame, saveGame } from './lib/storage.js';
 import { loadPractice, nextPractice, savePractice } from './lib/practice.js';
 import { loadSettings, saveSettings } from './lib/settings.js';
-import { publishDig } from './lib/digEvents.js';
+import { publishDig, emitGuessFocus } from './lib/digEvents.js';
 
 const enabledCategories = CATEGORIES.filter((c) => c.enabled);
 
@@ -311,7 +311,7 @@ export default function App({ introPopup = true }) {
           {!introPopup && !settings.seenIntro && game.guesses.length === 0 && (
             <p className="first-tip">First dig? Name the animal. Each wrong guess brushes away more dirt.</p>
           )}
-          <GuessInput index={index} onGuess={onGuess} onUnknown={onUnknown} disabled={!playing} />
+          <GuessInput index={index} onGuess={onGuess} onUnknown={onUnknown} onFocus={emitGuessFocus} disabled={!playing} />
           <div className="actions">
             {game.hintUsed ? (
               <span className={hintJustShown ? 'btn revealed flash' : 'btn revealed'} role="status">

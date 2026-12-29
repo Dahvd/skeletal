@@ -11,11 +11,11 @@
 // `w` is the shared world (see engine.js): him (w.a), the layout (w.L), the game state
 // (w.dig), the pits, the loose things, and a few engine services (flash, throwAtScreen...).
 
-import { clamp, rand, pick, say, FORCE } from './util.js';
+import { clamp, rand, pick, say, FORCE, trench } from './util.js';
 import { rigScale } from './rig.js';
 
 const CRATE_TOP = 42; // the crate's straw line above the ground, in layout units
-import { brushHome, shovelSpot, shovelGrip } from './backdrop.js';
+import { brushHome, shovelSpot, shovelGrip, CRATE_H, STAKE_DOWN } from './backdrop.js';
 
 export const wait = (dur, pose, opts = {}) => ({ kind: 'wait', dur, pose, opts });
 export const walkTo = (target, speed = 1) => ({ kind: 'walk', target, speed });
@@ -115,54 +115,17 @@ export function* fetchHat(w, speed = 1.3) {
   yield wait(0.35, 'stand');
 }
 
-// --- his brush (lives in the tool bucket; you can steal it) ------------------------------
+// --- his brush (lives in the tool bucket) -------------------------------------------------
 
-function* takeBrush(w, quick = false) {
-  const { a, brush } = w;
-  if (brush.state === 'bucket' || brush.state === 'hand') {
-    brush.state = 'hand';
-    a.tool = 'brush';
-    return;
-  }
-  if (!w.brushNoted) {
-    w.brushNoted = true;
-    if (quick) {
-      a.say = say('No brush? Hat it is.', 2);
-    } else {
-      a.say = say("Where's my brush?", 2);
-      yield wait(0.9, 'look');
-      a.face = -a.face;
-      yield wait(0.8, 'look');
-      a.face = -a.face;
-      a.say = say('Hat it is.', 1.6);
-    }
-  }
-  a.tool = a.hat ? null : 'hatbrush'; // hat already on the ground: bare hands
+function* takeBrush(w) {
+  w.brush.state = 'hand';
+  w.a.tool = 'brush';
 }
 
 /** Brush back in the bucket (also called by the engine when he's interrupted). */
 export function putBrush(w) {
   if (w.brush.state === 'hand') w.brush.state = 'bucket';
-  if (w.a.tool === 'brush' || w.a.tool === 'hatbrush') w.a.tool = null;
-}
-
-export function* fetchBrush(w) {
-  const { a, brush } = w;
-  yield* out(w);
-  a.say = say(pick(['There it is!', 'Aha, my brush!']), 1.8);
-  const ok = yield* pickUp(w, brush, () => {
-    brush.state = 'hand';
-    a.tool = 'brush';
-  });
-  if (!ok) return;
-  w.brushNoted = false;
-  const L = w.L;
-  yield walkTo(() => ({ x: L.pitX - L.pitRx - 22 * L.s, y: L.ground }));
-  a.face = 1;
-  yield wait(0.6, 'crouch', { reach: () => brushHome(w.L) });
-  brush.state = 'bucket';
-  a.tool = null;
-  yield wait(0.3, 'stand');
+  if (w.a.tool === 'brush') w.a.tool = null;
 }
 
 // --- the shovel and the practice pit -----------------------------------------------------
@@ -223,7 +186,7 @@ export function* respond(w, job) {
   if (far) a.say = say(pick(['Coming!', 'On my way!', 'Oh! A guess!']), 1.4);
   yield walkTo(() => spotBy(w, st(), a.x), far ? 3.4 : 2.6);
   facePit(a, st());
-  yield* takeBrush(w, true);
+  yield* takeBrush(w);
   yield wait(2.6, 'kneel', { brush: true, reveal: job });
   while (job.more) {
     job.more = false;
@@ -253,7 +216,8 @@ export function* onsite(w, kind) {
   const pst = w.dig.practice;
   if (kind === 'practice' && pst && w.ppit.key !== pst.key) yield* digPractice(w, pst.key, true);
   const st = () => site(w, kind);
-  yield walkTo(() => spotBy(w, st(), a.x), 1.6);
+  const far = Math.abs(spotBy(w, st(), a.x).x - a.x) > 320 * w.L.s; // e.g. from the tent: he runs
+  yield walkTo(() => spotBy(w, st(), a.x), far ? 3.4 : 1.6);
   facePit(a, st());
   for (;;) {
     const r = Math.random();
@@ -298,10 +262,10 @@ export function* wrapUp(w) {
     // crate) he just turns round and sets it in
     const rs = () => rigScale(L(), L().ground);
     const crateTop = (dx = 0) => ({ x: L().crateX + dx * L().s, y: L().ground - CRATE_TOP * L().s });
-    const farGrab = () => ({ x: L().pitX - L().pitRx * 0.5, y: L().ground + 4 * L().s });
-    const farStand = () => ({ x: farGrab().x - 27 * rs(), y: L().ground });
+    const farGrab = () => ({ x: L().pitX - L().pitRx + 18 * L().s, y: L().ground + 4 * L().s }); // reaching in from the end
+    const farStand = () => ({ x: L().pitX - L().pitRx - 16 * L().s, y: L().ground }); // outside the trench
     const nearStand = () => ({ x: L().pitX + L().pitRx + 16 * L().s, y: L().ground });
-    const nearGrab = () => ({ x: L().pitX + L().pitRx * 0.6, y: L().ground + 4 * L().s });
+    const nearGrab = () => ({ x: L().pitX + L().pitRx - 18 * L().s, y: L().ground + 4 * L().s });
     const lift = () => {
       wr.leftTo = Math.max(0, wr.leftTo - 1 / TOSSES);
       if (wr.leftTo < 0.02) wr.leftTo = 0;
@@ -310,8 +274,26 @@ export function* wrapUp(w) {
     if (wr.inCrate === 0) {
       yield walkTo(a.x > L().pitX ? nearStand : farStand);
       a.face = a.x > L().pitX ? -1 : 1;
-      a.say = say(pick(['Right. Everybody in the crate.', 'Packing time!']), 2);
       yield wait(1.2, 'look');
+    }
+    const placeMissed = function* () {
+      const bone = wr.missBone;
+      yield walkTo(nearStand);
+      a.face = 1;
+      yield wait(0.55, 'pickup', { reach: () => ({ x: bone.x1, y: bone.y1 }) });
+      bone.gone = true;
+      wr.missBone = null;
+      a.tool = 'bone';
+      yield wait(0.3, 'stand');
+      yield wait(0.5, 'crouch', { reach: () => crateTop(-14) });
+      a.tool = null;
+      wr.inCrate++;
+      yield wait(0.9, 'stand'); // he's by the crate now: the rest go in by hand
+    };
+    if (wr.missBone) {
+      // the one that missed is still lying there from before you interrupted him (or still landing)
+      while (!wr.missBone.done) yield wait(0.2, 'look');
+      yield* placeMissed();
     }
     while (wr.leftTo > 0.001) {
       if (a.x > L().pitX) {
@@ -326,8 +308,6 @@ export function* wrapUp(w) {
         yield wait(0.55, 'crouch', { reach: () => crateTop(-14) });
         a.tool = null;
         wr.inCrate++;
-        if (n === 2) a.say = say(pick(['Gently…', 'In you go.']), 1.4);
-        if (n === 5) a.say = say(pick(['Mind the straw.', 'Snug as a bug.']), 1.4);
         yield wait(0.25, 'stand');
       } else {
         // far side: lob it over the pit
@@ -338,43 +318,34 @@ export function* wrapUp(w) {
         a.tool = 'bone';
         yield wait(0.3, 'stand');
         const miss = !wr.missed && n === 3;
-        if (n === 2) a.say = say(pick(['Rib!', 'Femur… probably.']), 1.4);
         yield wait(0.45, 'windup');
         const to = miss ? { x: L().crateX - 40 * L().s, y: L().ground + 6 * L().s } : crateTop(n % 2 ? -10 : 9); // a miss falls short
         const bone = w.toss(a.handX, a.handY, to.x, to.y, 0.8, { into: !miss, arc: miss ? 70 : 90 });
         a.tool = null;
-        yield wait(0.6, 'throw');
         if (miss) {
           wr.missed = true;
-          a.say = say(pick(['Whoops.', 'Ah. Rim.']), 1.4);
+          wr.missBone = bone;
+        }
+        yield wait(0.6, 'throw');
+        if (miss) {
           yield wait(0.8, 'shrug');
-          yield walkTo(nearStand);
-          a.face = 1;
-          yield wait(0.55, 'pickup', { reach: () => ({ x: bone.x1, y: bone.y1 }) });
-          bone.gone = true;
-          a.tool = 'bone';
-          yield wait(0.3, 'stand');
-          yield wait(0.5, 'crouch', { reach: () => crateTop(-14) });
-          a.tool = null;
-          wr.inCrate++;
-          a.say = say(pick(['Nobody saw that.', 'Still counts.']), 1.8);
-          yield wait(0.9, 'stand'); // he's by the crate now: the rest go in by hand
-        } else if (n === 4) {
-          a.say = say(pick(['Two points!', 'Nothing but straw.']), 1.4);
+          yield* placeMissed();
         }
       }
     }
-    a.say = say(pick(["That's the lot.", 'Pit cleared!']), 1.8);
     yield wait(1.2, 'wipe');
     w.setStage(1);
   } else if (wr.stage === 1) {
-    yield walkTo(atCrate);
+    // lid on, then a couple of nails through it, hammered from above
+    // (the middle nail: he hammers it from between the trench and the crate)
+    const nail = () => ({ x: L().crateX, y: L().ground - (CRATE_H + 6) * L().s });
+    yield walkTo(() => ({ x: L().crateX - 39 * rigScale(L(), L().ground), y: L().ground }));
     a.face = 1;
+    wr.lid = true;
     a.tool = 'hammer';
-    yield wait(2.4, 'crouch', { hammer: true });
+    yield wait(2.48, 'stoop', { hammer: nail });
     a.tool = null;
     w.setStage(2);
-    a.say = say(pick(['Ready for the museum!', 'Another one for the collection.']), 2.2);
     yield wait(1.4, 'wipe');
   } else {
     if (wr.crate === 'truck' && (!wr.truck || wr.truck.mode === 'out')) {
@@ -385,14 +356,12 @@ export function* wrapUp(w) {
     a.face = 1;
     if (!wr.truck) {
       w.truck('in');
-      a.say = say(pick(['Right on time!', "Here's our ride."]), 2);
     }
     while (!w.truckParked) yield wait(0.25, 'look');
     if (wr.crate === 'here') {
       yield wait(0.6, 'pickup', { reach: () => ({ x: L().crateX - 28 * L().s, y: L().ground - 18 * L().s }) });
       wr.crate = 'held';
       a.carrying = 'crate';
-      a.say = say(pick(['Hnnngh!', 'Lift with the legs…']), 1.6);
       yield wait(0.9, 'carry', { wobble: true });
       // shuffle over so the crate's in front of the truck bed
       const bedStand = () => ({ x: w.truckBedX - 26 * L().s, y: L().ground }); // crate rides ~26 ahead of him
@@ -410,7 +379,6 @@ export function* wrapUp(w) {
     // tapping him or flinging the clipboard while he waves can't send it round again
     w.truck('out');
     w.setStage(3);
-    a.say = say(pick(['Careful with it!', 'See you at the museum!']), 2.4);
     yield wait(2.2, 'wave', { wave: true });
     while (wr.truck) yield wait(0.3, 'look');
     yield wait(0.8, 'stand');
@@ -475,17 +443,36 @@ function* readRules(w) {
   a.tool = null;
 }
 
-function* checkStakes(w) {
+/**
+ * The trench's corner stakes (0 back-left, 1 front-left, 2 front-right, 3 back-right): he
+ * kneels beside each, outside the trench, and knocks it in. On a new day's site they start out
+ * sticking up loose. (No string between them: he'd be reaching over it every time he brushes.)
+ */
+function* checkStakes(w, which = [0, 1, 2, 3]) {
   const { a } = w;
   const L = () => w.L;
-  for (const side of [-1, 1]) {
-    const stakeX = () => L().pitX + side * (L().pitRx + 18 * L().s);
-    yield walkTo(() => ({ x: stakeX() + side * 24 * rigScale(L(), L().ground), y: L().ground }));
+  const S = w.stakes;
+  for (const i of which) {
+    const corner = () => trench(L()).corners[i];
+    const side = i === 0 || i === 1 ? -1 : 1;
+    const k = i === 0 || i === 3 ? 0.9 : 1; // the back two are drawn a touch smaller
+    const top = () => ({ x: corner()[0], y: corner()[1] - S.h[i] * L().s * k });
+    const kneelAt = (d) => () => ({ x: corner()[0] + side * d * rigScale(L(), corner()[1]), y: corner()[1] });
+    yield walkTo(kneelAt(36));
     a.face = -side;
     a.tool = 'hammer';
-    yield wait(1.8, 'crouch', { hammer: true, reach: () => ({ x: stakeX(), y: L().ground - 24 * L().s }) });
+    // each blow knocks it a little further in (an already-set stake just gets a couple of taps)
+    const blows = (n) => wait(0.62 * n + 0.08, 'kneel', { hammer: top, onHit: () => (S.h[i] = Math.max(STAKE_DOWN, S.h[i] - 4)) });
+    const n = Math.max(2, Math.ceil((S.h[i] - STAKE_DOWN) / 4));
+    if (Math.random() < 0.15) {
+      const half = Math.ceil(n / 2);
+      yield blows(half);
+      a.say = say(pick(['Ow!', 'Ow ow ow.', 'My thumb!']), 1.4);
+      yield wait(1.2, 'stand', { shake: true });
+      yield blows(n - half);
+    } else yield blows(n);
     a.tool = null;
-    yield wait(0.4, 'stand');
+    yield wait(0.3, 'stand');
   }
 }
 
@@ -585,7 +572,7 @@ export function* freeTime(w) {
   else if (act === 'coffee') yield* coffee(w);
   else if (act === 'doze') yield* doze(w);
   else if (act === 'rules') yield* readRules(w);
-  else if (act === 'stakes') yield* checkStakes(w);
+  else if (act === 'stakes') yield* checkStakes(w, pick([[1, 2], [2, 1]])); // a quick check of the front two
   else if (act === 'survey') yield* survey(w);
   else if (act === 'journal') yield* journal(w);
   else if (act === 'tent') yield* enterTent(w);
@@ -597,12 +584,13 @@ export function choose(w) {
   const { a } = w;
   const act = w.dig.active;
   const st = w.dig[act];
-  if (st && st.status === 'playing' && st.started) return ['onsite', onsite(w, act)];
+  // you've started, or clicked into the guess box (you're about to): he stays at the pit
+  if (st && st.status === 'playing' && (st.started || w.readyKey === st.key)) return ['onsite', onsite(w, act)];
   if (act === 'practice' && st && w.ppit.key !== st.key) return ['act', digPractice(w, st.key)];
   if (act === 'daily' && st && st.status === 'playing' && !w.wrap.setup) return ['act', setUp(w)];
   if (a.hat && a.hat.state === 'rest') return ['act', fetchHat(w)];
-  if (w.brush.state === 'rest') return ['act', fetchBrush(w)];
   const daily = w.dig.daily;
+  if (daily && daily.status !== 'playing' && !w.wrap.setup) w.setupDone(); // solved before he'd finished setting up
   if (daily && daily.status !== 'playing' && w.wrap.stage < 3) return ['act', wrapUp(w)];
   return ['act', freeTime(w)];
 }
@@ -730,7 +718,7 @@ export function* pitSurprise(w, kind, line) {
   yield wait(1.8, 'scratch', { scratch: true });
 }
 
-/** You flung the clipboard: he fetches it, reads your result, and props it by the crate. */
+/** You flung the clipboard: he fetches it, reads your result, and lobs it onto the dig-rules sign. */
 export function* readBoard(w, board, line) {
   const { a } = w;
   a.tool = null;
@@ -746,13 +734,19 @@ export function* readBoard(w, board, line) {
   a.say = say(line, 3.4);
   yield wait(3, 'notes');
   yield wait(0.8, 'stand');
-  const prop = () => ({ x: w.L.crateX - 39 * w.L.s, y: w.L.ground - 8 * w.L.s });
-  yield walkTo(() => ({ x: prop().x - 27 * rigScale(w.L, w.L.ground), y: w.L.ground }));
-  a.face = 1;
-  yield wait(0.6, 'pickup', { reach: prop });
-  a.tool = null;
-  Object.assign(board, { state: 'propped', x: w.L.crateX - 39 * w.L.s, y: w.L.ground - 15 * w.L.s, rot: 0.22, floor: w.L.ground });
-  yield wait(0.5, 'stand');
+  // then it goes back where it lives: lobbed at the dig-rules sign from wherever he is
+  a.face = w.L.signX >= a.x ? 1 : -1;
+  yield wait(0.5, 'look', { pauseHead: -0.15 }); // lining it up
+  yield wait(0.5, 'windup');
+  yield wait(0.2, 'throw', {
+    fast: true,
+    onStart: () => {
+      w.throwBoard(board);
+      a.tool = null;
+    },
+  });
+  yield wait(1.1, 'throw');
+  yield wait(1.2, 'shrug');
 }
 
 export function* handBack(w) {

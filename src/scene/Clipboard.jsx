@@ -51,16 +51,26 @@ export default function Clipboard() {
     });
   };
 
+  const dailyDone = useRef(false);
   useEffect(
     () =>
       subscribeDig((st) => {
         const finished = st.status !== 'playing';
-        setDone(finished);
+        if (!st.practice) dailyDone.current = finished;
+        // only once today's dig is done (he reads your result), and not in the middle of practice
+        setDone(finished && dailyDone.current);
         if (!finished && awayRef.current) emitClip({ type: 'return' }); // e.g. a dev reset
       }),
     [],
   );
   useEffect(() => onClip((e) => e.type === 'return' && bringBack()), []);
+  // Narrowed below the dig site (no scene, no return button)? Then it comes back by itself.
+  useEffect(() => {
+    const mq = window.matchMedia(WIDE);
+    const sync = () => !mq.matches && awayRef.current && emitClip({ type: 'return' });
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   const onDown = (e) => {
     if (!done || awayRef.current || e.button) return;

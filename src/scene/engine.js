@@ -9,15 +9,15 @@
 // poses, held things) · pit.js (his pits mirror your board) · acts.js (what he does).
 // This file runs the loop: game sync, physics for thrown things, your clicks, the extras.
 
-import { subscribeDig, onClip, emitClip } from '../lib/digEvents.js';
-import { TAU, lerp, clamp, rand, pick, say, mix, sideOf, nightness, hourNow, computeLayout, CHAR, CLIP_WALL } from './util.js';
+import { subscribeDig, onClip, emitClip, onGuessFocus } from '../lib/digEvents.js';
+import { TAU, lerp, clamp, rand, pick, say, mix, sideOf, nightness, hourNow, computeLayout, CHAR, CLIP_WALL, trench } from './util.js';
 import {
-  drawBackground, drawTent, drawFlames, lampGeom, drawBucket, brushHome, drawShovel, shovelSpot, drawCrate, drawTruck,
+  drawBackground, drawTent, drawFlames, lampGeom, drawBucket, brushHome, drawShovel, shovelSpot, drawCrate, drawTruck, drawStakes, STAKE_DOWN, STAKE_UP, drawCamp, tentGeom, signPeg, drawPeg,
   truckBed, drawPracticePit, drawLizard, drawCamel, drawTumbleweed,
 } from './backdrop.js';
 import {
   POSES, KEYS, walkPose, rigScale, reachPose, headTop, mouthOf, drawDigger, drawHat, drawBoard, drawBone, drawBubble,
-  boardLanding, BOARD_S,
+  boardLanding, BOARD_S, BOARD_HOLE,
 } from './rig.js';
 import { makePit, renderPit, pitTarget, FULL, PW, PH } from './pit.js';
 import {
@@ -64,7 +64,6 @@ export function startScene(canvas) {
     brush: null,
     shovel: 'main',
     things: [], // loose bones and (when you've taken it) his brush
-    brushNoted: false,
     lastAct: null,
     rechoose: false,
     dodging: false,
@@ -73,6 +72,13 @@ export function startScene(canvas) {
       if (n >= 1) Object.assign(w.wrap, { left: 0, leftTo: 0 });
       if (n >= 3 && w.wrap.crate !== 'truck') w.wrap.crate = 'gone'; // (on the truck, it leaves with it)
       w.saveDay();
+    },
+    /** He lobs the clipboard at the dig-rules sign, where it hangs by its clip on the peg. */
+    throwBoard(b) {
+      const P = signPeg(L);
+      const dist = Math.hypot(P.x - a.handX, P.y - a.handY);
+      b.state = 'thrown';
+      b.fly = { x0: a.handX, y0: a.handY, t: 0, dur: clamp(dist / (520 * L.s), 0.5, 1.1), arc: clamp(dist * 0.35, 50 * L.s, 160 * L.s), spin: TAU * 2, rot1: 0.75 };
     },
     /** Lob something from one point to another; returns the flight (o.done once it lands). */
     toss(x0, y0, x1, y1, dur, opts = {}) {
@@ -105,7 +111,12 @@ export function startScene(canvas) {
     get truckParked() {
       return !!w.wrap.truck && w.wrap.truck.mode === 'parked';
     },
+    stakes: { h: [STAKE_DOWN, STAKE_DOWN, STAKE_DOWN, STAKE_DOWN] }, // corners: BL, FL, FR, BR
+    stakesDone() {
+      w.stakes.h = [STAKE_DOWN, STAKE_DOWN, STAKE_DOWN, STAKE_DOWN];
+    },
     setupDone() {
+      w.stakesDone();
       w.wrap.setup = true;
       w.saveDay();
     },
@@ -142,6 +153,7 @@ export function startScene(canvas) {
   let responding = false;
   let reacting = false;
   let job = null;
+  let tentDent = null; // a bone just bounced off the tent: {side, u, half, D, d, t}
   let board = null; // the flung clipboard, out in the scene
   let boardSeen = false;
   let clipAway = false;
@@ -153,7 +165,7 @@ export function startScene(canvas) {
   const tosses = []; // bones on their way into the crate
   let screenBone = null;
   let shake = 0;
-  const timers = { zzz: 0, steam: 0, clod: 0 };
+  const timers = { zzz: 0, steam: 0, clod: 0, hammer: 0 };
   // extras
   const gust = { t: 0, dur: 0, dir: 1, next: rand(25, 45), hatChecked: true };
   const weeds = [];
@@ -191,13 +203,12 @@ export function startScene(canvas) {
     if (prev) {
       a.x = (a.x / prev.W) * W; // keep his place roughly
       a.gy = L.ground + (a.gy - prev.ground) * (H / prev.H);
-      if (board) Object.assign(board, { x: (board.x / prev.W) * W, y: (board.y / prev.H) * H, floor: (board.floor / prev.H) * H });
+      for (const o of [board, a.hat]) if (o && o.state !== 'hand') Object.assign(o, { x: (o.x / prev.W) * W, y: (o.y / prev.H) * H, floor: (o.floor / prev.H) * H });
     } else {
       a.x = L.tentX;
       a.gy = L.ground;
     }
     makeThings();
-    if (a.hat && a.hat.state !== 'hand') a.hat = null;
     lizard.x = L.rockX;
     bgHour = -1;
   }
@@ -234,7 +245,7 @@ export function startScene(canvas) {
   }
   function resetWrap(stage) {
     const gone = stage >= 1 ? 0 : 1;
-    Object.assign(w.wrap, { stage, left: gone, leftTo: gone, inCrate: stage >= 1 ? 5 : 0, missed: false, crate: stage >= 3 ? 'gone' : 'here', truck: null });
+    Object.assign(w.wrap, { stage, left: gone, leftTo: gone, inCrate: stage >= 1 ? 5 : 0, missed: false, missBone: null, lid: false, fly: null, crate: stage >= 3 ? 'gone' : 'here', truck: null });
     tosses.length = 0;
   }
   function syncDaily(st) {
@@ -243,6 +254,9 @@ export function startScene(canvas) {
       w.wrap.key = st.key;
       resetWrap(d.stage);
       w.wrap.setup = !!d.setup || d.stage > 0;
+      // a new day's site: stakes still loose, no string yet
+      if (w.wrap.setup) w.stakesDone();
+      else w.stakes.h = [STAKE_UP, STAKE_UP, STAKE_UP, STAKE_UP];
       w.annoy = d.annoy || 0;
       a.hardHat = !!d.hardHat;
     }
@@ -373,6 +387,7 @@ export function startScene(canvas) {
         t.x = tg.x;
         t.y = tg.y ?? a.gy;
       }
+      t.path = route(a.x, a.gy, t.x, t.y);
     }
     if (t.kind === 'wait' && t.opts.reveal) t.from = t.opts.reveal.pit.shown;
     if (t.opts && t.opts.onStart) t.opts.onStart();
@@ -383,6 +398,8 @@ export function startScene(canvas) {
     a.blend = Math.min(1, a.blend + dt / a.blendDur);
     const sc = rigScale(L, a.gy);
     let target = a.pose;
+    a.hammerAng = null;
+    a.stickTo = null;
     if (task.kind === 'wait') {
       const o = task.opts;
       target = { ...POSES[task.pose] };
@@ -409,11 +426,31 @@ export function startScene(canvas) {
       if (o.toast) {
         a.toast = Math.min(1, a.toast + dt / 6);
         target.fa += Math.sin(time * 2.2) * 0.05; // slowly turning the stick
+        const flames = 0.65 + 0.35 * night; // as tall as drawFlames makes them
+        a.stickTo = { x: L.fireX - 5 * L.s, y: L.ground - (8 + 38 * flames) * L.s + Math.sin(time * 2.2) * 1.5 * L.s };
       }
       if (o.chew) target.head += Math.sin(time * 14) * 0.05;
       if (o.wave) target.fe += Math.sin(time * 10) * 0.45;
+      if (o.shake) {
+        // shaking out a whacked thumb
+        target.ba = 1.3 + Math.sin(time * 26) * 0.35;
+        target.be = 0.9 + Math.sin(time * 26 + 1) * 0.4;
+      }
       if (o.wobble) target.lean += Math.sin(time * 12) * 0.14;
-      if (o.hammer) target.fe += Math.sin(time * 14) * 0.55;
+      if (o.hammer) {
+        // a proper swing: lift, hang, then down onto the top of whatever o.hammer() points at
+        const hit = o.hammer();
+        const t = (tElapsed / 0.62) % 1;
+        const up = t < 0.1 ? 0 : t < 0.6 ? 0.5 - 0.5 * Math.cos(((t - 0.1) / 0.5) * Math.PI) : t < 0.78 ? 1 : 1 - ((t - 0.78) / 0.22) ** 2;
+        const f = a.face;
+        a.hammerAng = Math.PI / 2 + up * 1.75; // level at impact, raised up and back
+        target = reachPose(target, a, a.gy, sc, hit.x - (10 + 5 * up) * sc * f, hit.y - 4 * sc - 12 * sc * up);
+        if (t < timers.hammer && tElapsed > 0.3) {
+          for (let k = 0; k < 4; k++) parts.push({ kind: 'dust', x: hit.x, y: hit.y, vx: rand(-40, 40) * L.s, vy: rand(-50, -15) * L.s, g: 30 * L.s, life: 1, decay: 1.6, size: 0.7 });
+          if (o.onHit) o.onHit();
+        }
+        timers.hammer = t;
+      }
       if (o.shovel) {
         const c = Math.sin(time * 7);
         target.lean += c * 0.18;
@@ -452,8 +489,9 @@ export function startScene(canvas) {
       if (o.dig) w.ppit.dug = lerp(o.digFrom || 0, 1, clamp(tElapsed / task.dur, 0, 1));
       if (tElapsed >= task.dur) nextTask();
     } else if (task.kind === 'walk') {
-      const dx = task.x - a.x;
-      const dy = task.y - a.gy;
+      const [px, py] = task.path[0];
+      const dx = px - a.x;
+      const dy = py - a.gy;
       const dist = Math.hypot(dx, dy);
       if (Math.abs(dx) > 1) a.face = Math.sign(dx);
       const run = (task.speed || 1) >= 2 && !a.carrying;
@@ -467,9 +505,10 @@ export function startScene(canvas) {
       a.hop = run ? Math.abs(Math.sin(a.phase)) * 5 : 0;
       target = walkPose(a.phase, !!a.carrying, run);
       if (dist - step < 0.5) {
-        a.x = task.x;
-        a.gy = task.y;
-        nextTask();
+        a.x = px;
+        a.gy = py;
+        task.path.shift();
+        if (!task.path.length) nextTask(); // else on round the next corner
       }
     } else if (task.kind === 'tent') {
       // ducking through the doorway: deeper = smaller, darker, hidden by the tent walls
@@ -483,6 +522,66 @@ export function startScene(canvas) {
     }
     for (const k of KEYS) a.pose[k] = lerp(a.from[k], target[k], a.blend);
     if (a.blend >= 1) Object.assign(a.from, target);
+  }
+
+  /**
+   * His way from one spot to another without walking over today's trench: straight if it's
+   * clear, otherwise round its corners (in front of it, unless he's going to or from behind it).
+   */
+  function route(x0, y0, x1, y1) {
+    const s = L.s;
+    const T = trench(L);
+    // his feet stay off this box (the opening plus a little); he goes round by points just outside it
+    const r = { l: T.x - T.hf - 6 * s, r: T.x + T.hf + 6 * s, t: T.yb - 3 * s, b: T.yf + 4 * s };
+    const m = 6 * s;
+    const inside = (x, y) => x > r.l && x < r.r && y > r.t && y < r.b;
+    const straight = [[x1, y1]];
+    if (inside(x0, y0) || inside(x1, y1)) return straight; // (already in it, or meant to be)
+    const blocked = (ax, ay, bx, by) => {
+      // does the segment pass through the box's inside? (Liang-Barsky)
+      const dx = bx - ax;
+      const dy = by - ay;
+      let u0 = 0;
+      let u1 = 1;
+      for (const [p, q] of [[-dx, ax - r.l], [dx, r.r - ax], [-dy, ay - r.t], [dy, r.b - ay]]) {
+        if (p === 0) {
+          if (q <= 0) return false;
+        } else {
+          const u = q / p;
+          if (p < 0) u0 = Math.max(u0, u);
+          else u1 = Math.min(u1, u);
+        }
+      }
+      return u1 - u0 > 1e-6;
+    };
+    if (!blocked(x0, y0, x1, y1)) return straight;
+    const nodes = [[x0, y0], [r.l - m, r.b + m], [r.r + m, r.b + m]];
+    if (y0 < r.t || y1 < r.t) nodes.push([r.l - m, r.t - m], [r.r + m, r.t - m]);
+    nodes.push([x1, y1]);
+    // shortest way through the corners
+    const n = nodes.length;
+    const dist = Array(n).fill(Infinity);
+    const prev = Array(n).fill(-1);
+    const done = Array(n).fill(false);
+    dist[0] = 0;
+    for (;;) {
+      let u = -1;
+      for (let i = 0; i < n; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+      if (u < 0 || u === n - 1) break;
+      done[u] = true;
+      for (let v = 0; v < n; v++) {
+        if (done[v] || blocked(...nodes[u], ...nodes[v])) continue;
+        const d = dist[u] + Math.hypot(nodes[v][0] - nodes[u][0], nodes[v][1] - nodes[u][1]);
+        if (d < dist[v]) {
+          dist[v] = d;
+          prev[v] = u;
+        }
+      }
+    }
+    if (dist[n - 1] === Infinity) return straight;
+    const path = [];
+    for (let v = n - 1; v > 0; v = prev[v]) path.unshift(nodes[v]);
+    return path;
   }
 
   // --- you and the scene -------------------------------------------------------------------
@@ -518,7 +617,7 @@ export function startScene(canvas) {
     } else if (e.type === 'return') {
       if (!clipAway) return;
       clipAway = false;
-      const his = a.tool === 'clipboard' || (reacting && genKind === 'react' && board && board.state !== 'propped');
+      const his = a.tool === 'clipboard' || (reacting && genKind === 'react' && board && board.state !== 'propped' && board.state !== 'hung' && board.state !== 'thrown');
       board = null;
       if (his && !responding) interrupt(handBack(w));
       // anything lying where the clipboard goes hops out of the way
@@ -530,6 +629,19 @@ export function startScene(canvas) {
         }
       }
     }
+  }
+
+  /** You clicked into the guess box before your first move: he drops what he's doing and heads to the pit. */
+  function onFocusGuess() {
+    const kind = w.dig.active;
+    const st = w.dig[kind];
+    if (!st || st.status !== 'playing' || st.started || w.readyKey === st.key) return;
+    w.readyKey = st.key;
+    if (responding || genKind === 'onsite') return;
+    if (reacting) return; // he'll go once he's finished reacting (choose sends him)
+    releaseHands();
+    startGen('onsite', choose(w)[1]);
+    nextTask();
   }
 
   function himAt(x, y, pad = 0) {
@@ -544,15 +656,12 @@ export function startScene(canvas) {
       const b = w.things[i];
       if (b.state === 'rest' && Math.hypot(x - b.x, y - b.y) < 24 * L.s) return b;
     }
-    if (w.brush.state === 'bucket') {
-      const h = brushHome(L);
-      if (Math.hypot(x - h.x, y - h.y) < 16 * L.s) return w.brush;
-    }
-    return null;
+    return null; // (his brush stays in its bucket: no stealing it)
   }
   const inPit = (x, y, cx, cy, rx, ry) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1;
   function pitUnder(x, y) {
-    if (inPit(x, y, L.pitX, L.ground + 4 * L.s, L.pitRx, L.pitRy)) return 'daily';
+    const T = trench(L);
+    if (y > T.yb && y < T.yf && Math.abs(x - T.x) < lerp(T.hb, T.hf, (y - T.yb) / (T.yf - T.yb))) return 'daily';
     if (w.ppit.dug > 0.5 && inPit(x, y, L.prX, L.prY + 4 * L.s, L.prRx, L.prRy * 1.4)) return 'practice';
     return null;
   }
@@ -567,7 +676,7 @@ export function startScene(canvas) {
   }
   const weedAt = (x, y) => weeds.find((t) => Math.hypot(x - t.x, y - (t.lane - t.h - t.r)) < t.r * 1.4);
   const lizardAt = (x, y) => lizard.mode === 'sit' && night < 0.6 && Math.hypot(x - lizard.x, y - lizard.y) < 24 * L.s;
-  const boardAt = (x, y) => board && (board.state === 'rest' || board.state === 'propped') && Math.hypot(x - board.x, y - board.y) < 30 * L.s;
+  const boardAt = (x, y) => board && (board.state === 'rest' || board.state === 'propped' || board.state === 'hung') && Math.hypot(x - board.x, y - board.y) < 30 * L.s;
   function screenBoneAt(x, y) {
     if (!screenBone || screenBone.state !== 'fly' || screenBone.t < 0.3) return false;
     const p = screenBonePos(screenBone);
@@ -584,6 +693,9 @@ export function startScene(canvas) {
     o.rot += o.vr * dt;
     const m = 12 * s;
     const open = clipAway || !o.side;
+    // thrown across while the clipboard was away and it came back mid-flight: keep it on the side
+    // it's actually on, rather than snapping it over to the other one
+    if (!open && sideOf(L, o.x) !== o.side) o.side = sideOf(L, o.x);
     const lo = open || o.side < 0 ? m : L.cx + CLIP_WALL + m;
     const hi = !open && o.side < 0 ? L.cx - CLIP_WALL - m : W - m;
     if (o.x < lo) {
@@ -603,6 +715,62 @@ export function startScene(canvas) {
         o.vx = o.vy = o.vr = 0;
         return true;
       }
+    }
+    return false;
+  }
+
+  /** A flying thing crossing into the tent's roof from outside: the canvas gives, then throws it back. */
+  function tentStrike(b, px, py) {
+    const T = tentGeom(L);
+    const A = [T.x, T.base - T.h];
+    const mid = [T.x, T.base - T.h / 3];
+    const sides = [['L', [T.x - T.w / 2, T.base], A], ['R', A, [T.x + T.w / 2, T.base]]].map(([side, P, Q]) => {
+      const ex = Q[0] - P[0];
+      const ey = Q[1] - P[1];
+      const len = Math.hypot(ex, ey);
+      let nx = -ey / len;
+      let ny = ex / len;
+      if ((mid[0] - P[0]) * nx + (mid[1] - P[1]) * ny < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const dist = (x, y) => (x - P[0]) * nx + (y - P[1]) * ny; // > 0: inside this side
+      return { side, P, ex, ey, len, nx, ny, dist };
+    });
+    // only a thing that's now inside the tent's outline (not just past one roof line, which runs
+    // on above the peak) and came in through that side of the roof
+    if (!(b.y < T.base && sides.every((sd) => sd.dist(b.x, b.y) >= 0))) return false;
+    // came in near the peak, past both roof lines? the side it's nearest now is the one it hit
+    const order = [...sides].sort((p, q) => p.dist(b.x, b.y) - q.dist(b.x, b.y));
+    for (const { side, P, ex, ey, len, nx, ny, dist } of order) {
+      if (!(dist(px, py) < 0 && py < T.base)) continue;
+      const u = clamp(((b.x - P[0]) * ex + (b.y - P[1]) * ey) / (len * len), 0.06, 0.94);
+      const vn = b.vx * nx + b.vy * ny;
+      if (vn <= 0) continue;
+      // each hit in the same flight gives back less, so it can't bounce forever (between the
+      // tent and the screen edge, or on the roof); a soft one just slides off
+      const hits = (b.tentHits = (b.tentHits || 0) + 1);
+      const give = [0.85, 0.45, 0.2][hits - 1] ?? 0.05;
+      const cx = P[0] + ex * u;
+      const cy = P[1] + ey * u;
+      const tx = b.vx - vn * nx;
+      const ty = b.vy - vn * ny;
+      const out = vn * give;
+      b.vr = -b.vr * 0.7;
+      if (hits > 2 || vn < 220 * L.s) {
+        b.x = cx - nx * 1.5 * L.s;
+        b.y = cy - ny * 1.5 * L.s;
+        const slide = hits > 2 ? 0.96 : 0.7; // after a few hits it just slides down the canvas
+        b.vx = tx * slide - nx * out;
+        b.vy = ty * slide - ny * out;
+        return false;
+      }
+      const D = clamp((vn / L.s) * 0.034, 10, 32) * L.s;
+      tentDent = { side, u, half: 56 * L.s, D, d: 0, t: 0 };
+      b.tentHold = { x: cx, y: cy, nx, ny, t: 0, vx: tx * 0.8 - nx * out, vy: ty * 0.8 - ny * out };
+      b.x = cx;
+      b.y = cy;
+      return true;
     }
     return false;
   }
@@ -758,6 +926,12 @@ export function startScene(canvas) {
 
   function stepThings(dt) {
     const wn = windNow();
+    if (tentDent) {
+      // the canvas gives, springs back a touch too far, and settles
+      const t = (tentDent.t += dt);
+      tentDent.d = tentDent.D * Math.exp(-4.5 * t) * Math.sin(15 * t + 0.0001);
+      if (t > 1.6) tentDent = null;
+    }
     for (let i = w.things.length - 1; i >= 0; i--) {
       const b = w.things[i];
       if (b.state !== 'fly') continue;
@@ -776,11 +950,29 @@ export function startScene(canvas) {
           }
         }
       }
+      if (b.tentHold) {
+        // riding the canvas in, then flung back out as it springs
+        const hd = b.tentHold;
+        hd.t += dt;
+        const d = tentDent ? tentDent.d : 0;
+        b.x = hd.x + hd.nx * d;
+        b.y = hd.y + hd.ny * d;
+        if (hd.t >= 0.085) {
+          b.vx = hd.vx;
+          b.vy = hd.vy;
+          b.tentHold = null;
+        }
+        continue;
+      }
+      const px = b.x;
+      const py = b.y;
       const settled = stepBody(b, dt, wn * 0.3);
+      if (!settled && tentStrike(b, px, py)) continue;
       if (!b.hit && b.thrown && !w.dodging && himAt(b.x, b.y, 6 * L.s)) bonk(b);
       if (lizard.mode === 'sit' && Math.hypot(b.x - lizard.x, b.y - lizard.y) < 60 * L.s) lizard.mode = 'run';
       if (!settled) continue;
       b.state = 'rest';
+      b.tentHits = 0;
       b.hit = false;
       b.thrown = false;
       b.dodgeChecked = false;
@@ -795,6 +987,29 @@ export function startScene(canvas) {
         }
         if (canReact() && nearHim(b.x, b.y)) interrupt(pitSurprise(w, kind, pitLine(kind, b.kind)));
       }
+    }
+    if (board && board.state === 'thrown') {
+      const f = board.fly;
+      f.t += dt;
+      const k = clamp(f.t / f.dur, 0, 1);
+      const P = signPeg(L);
+      const hx = P.x - Math.sin(f.rot1) * hang();
+      const hy = P.y + Math.cos(f.rot1) * hang();
+      board.x = lerp(f.x0, hx, k);
+      board.y = lerp(f.y0, hy, k) - Math.sin(k * Math.PI) * f.arc;
+      board.rot = f.rot1 - (1 - k) * f.spin;
+      if (k >= 1) {
+        Object.assign(board, { state: 'hung', rot: f.rot1, vr: 0 });
+        for (let n = 0; n < 5; n++) parts.push({ kind: 'dust', x: P.x, y: P.y, vx: rand(-30, 30) * L.s, vy: rand(-40, -10) * L.s, g: 30 * L.s, life: 1, decay: 1.6, size: 0.7 });
+      }
+    }
+    if (board && board.state === 'hung') {
+      // swinging from its clip on the sign's corner, settling
+      board.vr += (-38 * board.rot - 2.4 * board.vr) * dt;
+      board.rot += board.vr * dt;
+      const P = signPeg(L);
+      board.x = P.x - Math.sin(board.rot) * hang();
+      board.y = P.y + Math.cos(board.rot) * hang();
     }
     if (board && board.state === 'fly' && stepBody(board, dt, wn)) {
       board.state = 'rest';
@@ -944,11 +1159,11 @@ export function startScene(canvas) {
       vy *= max / sp;
     }
     Object.assign(b, {
+      side: sideOf(L, b.x),
       vx, vy, vr: (vx * 0.012) / s, state: 'fly', thrown: sp > 300 * s, dodgeChecked: false,
       // where it lands: the depth you let go at, or somewhere near the ground line if released in the sky
       floor: b.y >= ground - 20 * s ? clamp(b.y, ground - 18 * s, H - 12 * s) : ground + rand(6, 46) * s,
     });
-    if (b.kind === 'brush') w.brushNoted = false;
     ptr.thing = null;
     canvas.releasePointerCapture?.(e.pointerId);
     canvas.style.cursor = 'grab';
@@ -956,11 +1171,13 @@ export function startScene(canvas) {
 
   // --- drawing --------------------------------------------------------------------------------
 
-  function drawPitContents(pit, x, y, rx, ry) {
+  /** The specimen as uncovered so far, laid in a pit: clipped to an oval, or to a polygon (the trench floor). */
+  function drawPitContents(pit, x, y, rx, ry, floor = null) {
     renderPit(pit);
     ctx.save();
     ctx.beginPath();
-    ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
+    if (floor) floor.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+    else ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
     ctx.clip();
     const pw = rx * 1.9;
     const ph = pw * (PH / PW) * 0.42;
@@ -977,8 +1194,9 @@ export function startScene(canvas) {
   function hint(x, y, text) {
     parts.push({ kind: 'hint', text, x, y, vx: 0, vy: -22 * L.s, g: 0, life: 1, decay: 0.9, size: 1 });
   }
-  const crateState = () => (w.wrap.stage >= 2 ? 'closed' : 'open');
+  const crateState = () => (w.wrap.stage >= 2 || w.wrap.lid ? 'closed' : 'open');
   const truckY = () => L.ground - 14 * L.s; // parked just behind the crate
+  const hang = () => BOARD_HOLE * BOARD_S * L.s; // the clip's hole to the middle of the hanging clipboard
   const TRUCK = 1.75; // the truck's drawing scale: its cab stands a head taller than him
   const truckPark = () => Math.min(L.crateX + 22 * TRUCK * L.s, L.W - 92 * TRUCK * L.s); // bed behind the crate, cab on screen
 
@@ -1100,6 +1318,7 @@ export function startScene(canvas) {
     raw();
     ctx.drawImage(near, 0, 0);
     base();
+    drawCamp(ctx, L, night, tentDent);
 
     if (lizard.mode !== 'hidden' && lizard.mode !== 'away') {
       drawLizard(ctx, lizard.x, lizard.y, s, lizard.mode === 'run' ? -1 : lizard.mode === 'back' ? 1 : lizard.face, time, lizard.push, night);
@@ -1107,14 +1326,12 @@ export function startScene(canvas) {
 
     // props that change: crate lid, tool bucket, shovel
     if (w.wrap.truck) drawTruckNow(time);
-    if (w.wrap.crate === 'here') drawCrate(ctx, L.crateX, ground, s, night, crateState(), w.wrap.inCrate);
     if (w.wrap.fly) {
       const f = w.wrap.fly;
       const k = clamp(f.t / f.dur, 0, 1);
       const e = k * k * (3 - 2 * k);
       drawCrate(ctx, lerp(f.x0, f.x1, e), lerp(f.y0, f.y1, e) - Math.sin(k * Math.PI) * 14 * s, s, night, 'closed', 0, false);
     }
-    drawBucket(ctx, L, night, w.brush.state === 'bucket');
     // lantern glow in the tent at night (brighter while he's inside)
     if (night > 0.2) {
       const gx = L.tentX;
@@ -1131,17 +1348,17 @@ export function startScene(canvas) {
     const dailyPit = w.pits.daily;
     if (dailyPit.data) {
       dailyPit.cap = w.wrap.left >= 1 ? Infinity : w.wrap.left * FULL;
-      if (w.wrap.left > 0) drawPitContents(dailyPit, L.pitX, ground + 4 * s, L.pitRx, L.pitRy);
+      if (w.wrap.left > 0) {
+        const T = trench(L);
+        const fy = (T.floor[0][1] + T.floor[2][1]) / 2;
+        drawPitContents(dailyPit, T.x, fy, T.hf - 4 * s, (T.floor[2][1] - T.floor[0][1]) / 2, T.floor);
+      }
     }
+    drawStakes(ctx, L, night, w.stakes, time);
     // the practice pit
     drawPracticePit(ctx, L, night, w.ppit.dug);
     const pp = w.pits.practice;
     if (w.ppit.key && pp.data && pp.data.key === w.ppit.key) drawPitContents(pp, L.prX, L.prY + 4 * s, L.prRx, L.prRy);
-    // the shovel, stuck in the dirt (after the practice pile, so it's in it, not under it)
-    if (w.shovel !== 'hand') {
-      const sp = shovelSpot(L, w.shovel);
-      drawShovel(ctx, sp.x, sp.y, sp.rot, s, night, true);
-    }
 
     const lampOn = night > 0.35;
     const lit = clamp((night - 0.35) / 0.4, 0, 1);
@@ -1167,7 +1384,24 @@ export function startScene(canvas) {
       if (b.state === 'rest' || b.state === 'fly') items.push({ lane: b.floor, draw: () => drawThing(b, boneCol, shade) });
     }
     if (a.hat && (a.hat.state === 'rest' || a.hat.state === 'fly')) items.push({ lane: a.hat.floor, draw: () => drawThing(a.hat, boneCol, shade) });
-    if (board && board.state !== 'carried') items.push({ lane: board.state === 'propped' ? ground - 1 : board.floor, draw: () => drawThing(board, boneCol, shade) });
+    if (board && board.state !== 'carried') {
+      const lane = board.state === 'propped' ? ground - 1 : board.state === 'hung' || board.state === 'thrown' ? ground - 34 * s : board.floor;
+      items.push({
+        lane,
+        draw: () => {
+          drawThing(board, boneCol, shade);
+          if (board.state === 'hung') drawPeg(ctx, L, night); // the peg through the clip's hole
+        },
+      });
+    }
+    // the props he can walk in front of or behind
+    if (w.wrap.crate === 'here') items.push({ lane: ground, draw: () => drawCrate(ctx, L.crateX, ground, s, night, crateState(), w.wrap.inCrate) });
+    items.push({ lane: L.bucketY, draw: () => drawBucket(ctx, L, night, w.brush.state === 'bucket') });
+    if (w.shovel !== 'hand') {
+      // stuck in the dirt (the practice one in its pile, which is drawn before all this)
+      const sp = shovelSpot(L, w.shovel);
+      items.push({ lane: sp.y, draw: () => drawShovel(ctx, sp.x, sp.y, sp.rot, s, night, true) });
+    }
     for (const t of weeds) {
       items.push({
         lane: t.lane,
@@ -1254,7 +1488,7 @@ export function startScene(canvas) {
 
   function drawThing(o, boneCol, shade) {
     const { s } = L;
-    if (o.state !== 'held' && o.state !== 'propped') {
+    if (o.state !== 'held' && o.state !== 'propped' && o.state !== 'hung' && o.state !== 'thrown') {
       const lift = clamp((o.floor - o.y) / (120 * s), 0, 1);
       ctx.fillStyle = `rgba(50,30,15,${0.22 * (1 - lift * 0.7)})`;
       ctx.beginPath();
@@ -1372,6 +1606,7 @@ export function startScene(canvas) {
   window.addEventListener('resize', resize);
   const unsubscribe = subscribeDig(onDig);
   const unClip = onClip(onClipEvent);
+  const unFocus = onGuessFocus(onFocusGuess);
   if (import.meta.env.DEV) {
     window.__scene = {
       w, a, startGust, spawnWeed,
@@ -1418,6 +1653,7 @@ export function startScene(canvas) {
     return () => {
       unsubscribe();
       unClip();
+      unFocus();
       window.removeEventListener('resize', resize);
       window.removeEventListener('resize', redraw);
     };
@@ -1445,6 +1681,7 @@ export function startScene(canvas) {
   return () => {
     unsubscribe();
     unClip();
+    unFocus();
     cancelAnimationFrame(raf);
     window.removeEventListener('resize', resize);
     canvas.removeEventListener('pointerdown', onDown);

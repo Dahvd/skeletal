@@ -16,6 +16,14 @@ export function subscribeDig(fn) {
   return () => subs.delete(fn);
 }
 
+// You clicked into the guess box: you're about to guess, so he heads for the pit.
+const focusSubs = new Set();
+export const emitGuessFocus = () => focusSubs.forEach((f) => f());
+export function onGuessFocus(fn) {
+  focusSubs.add(fn);
+  return () => focusSubs.delete(fn);
+}
+
 // The scene prototype's clipboard: flung into the dig site and brought back.
 // Events: { type: 'flung', dir } | { type: 'return' }
 const clipSubs = new Set();

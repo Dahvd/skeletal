@@ -85,17 +85,19 @@ export function computeLayout(W, H) {
   const fireX = tentX + 190 * s;
   const seatX = fireX - 62 * s;
   const pitX = rightStart + 120 * s;
-  const pitRx = 84 * s;
-  const crateX = pitX + pitRx + 74 * s;
+  // today's trench: a rectangle (half width, half depth front to back), seen a little from above
+  const pitRx = 70 * s;
+  const pitRy = 26 * s;
+  const crateX = pitX + pitRx + 84 * s;
   const signX = W - 150 * s;
   // the practice pit he digs in the foreground when you switch to practice
   const prX = pitX + 20 * s;
   const prY = ground + 74 * s;
   return {
-    W, H, s, cx, leftEnd, rightStart, horizon, ground, tentX, fireX, seatX, crateX, pitX, signX, pitRx, pitRy: 22 * s,
+    W, H, s, cx, leftEnd, rightStart, horizon, ground, tentX, fireX, seatX, crateX, pitX, signX, pitRx, pitRy,
     prX, prY, prRx: 56 * s, prRy: 15 * s,
-    bucketX: pitX - pitRx * 0.55, bucketY: ground - 18 * s, // his tool bucket, behind the pit
-    shovelX: pitX + pitRx + 34 * s, // where the shovel stands when it's not in use
+    bucketX: pitX - pitRx * 0.55, bucketY: ground - pitRy - 14 * s, // his tool bucket, just behind the trench
+    shovelX: pitX + pitRx + 44 * s, // where the shovel stands when it's not in use
     rockX: W * 0.15, rockY: H * 0.93, // the lizard's rock
   };
 }
@@ -106,3 +108,18 @@ export const pick = (list) => list[Math.floor(Math.random() * list.length)];
 export const say = (text, dur = 2.6) => ({ text, left: dur });
 /** Which side of the clipboard x is on: -1 left, 1 right. */
 export const sideOf = (L, x) => (x < L.cx ? -1 : 1);
+
+/** Today's trench: its rim (a trapezoid, the back edge a little narrower) and its floor. */
+export function trench(L) {
+  const { pitX: x, ground: g, pitRx: rx, pitRy: ry, s } = L;
+  const yb = g - ry;
+  const yf = g + ry;
+  const hb = rx * 0.92;
+  const wall = 13 * s; // how much of the back wall shows
+  return {
+    x, yb, yf, hb, hf: rx, wall,
+    // the corners, as stakes stand: back-left, front-left, front-right, back-right
+    corners: [[x - hb, yb], [x - rx, yf], [x + rx, yf], [x + hb, yb]],
+    floor: [[x - hb + 5 * s, yb + wall], [x + hb - 5 * s, yb + wall], [x + rx - 7 * s, yf - 3 * s], [x - rx + 7 * s, yf - 3 * s]],
+  };
+}

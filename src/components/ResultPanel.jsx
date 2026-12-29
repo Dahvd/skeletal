@@ -18,7 +18,6 @@ export function resultCells(game, puzzle) {
     return { kind, title: `${n}: brushed away more dirt` };
   });
   while (cells.length < LAYER_COUNT) cells.push({ kind: 'unused', title: `Brush ${cells.length + 1}: not needed` });
-  while (cells.length < LAYER_COUNT) cells.push({ kind: 'unused' });
   return cells;
 }
 

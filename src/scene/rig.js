@@ -20,6 +20,7 @@ export const POSES = {
   stand: { lean: 0, fl: 0.04, fk: 0.06, bl: -0.04, bk: 0.06, fa: 0.1, fe: 0.18, ba: -0.08, be: 0.2, head: 0 },
   stretch: { lean: -0.12, fl: 0.04, fk: 0.02, bl: -0.04, bk: 0.02, fa: 2.9, fe: 0.25, ba: 2.7, be: 0.35, head: -0.25 },
   kneel: { lean: 0.72, fl: 1.42, fk: 1.42, bl: 0.02, bk: 1.6, fa: 0.55, fe: 0.35, ba: 0.35, be: 0.6, head: 0.35 },
+  stoop: { lean: 0.7, fl: 0.5, fk: 0.8, bl: -0.2, bk: 0.5, fa: 0.5, fe: 0.4, ba: 0.4, be: 0.5, head: 0.3 }, // bent over, knees soft
   crouch: { lean: 0.95, fl: 0.9, fk: 1.5, bl: 0.6, bk: 1.6, fa: 0.25, fe: 0.1, ba: 0.15, be: 0.1, head: 0.35 },
   wipe: { lean: -0.04, fl: 0.04, fk: 0.06, bl: -0.04, bk: 0.06, fa: 2.55, fe: 1.55, ba: 0.05, be: 0.2, head: -0.1 },
   notes: { lean: 0.05, fl: 0.04, fk: 0.06, bl: -0.04, bk: 0.06, fa: 0.55, fe: 1.45, ba: 0.45, be: 1.55, head: 0.4 },
@@ -217,7 +218,7 @@ export function drawDigger(ctx, a, groundY, s, night, time) {
   ctx.fillStyle = '#2b2018';
   if (!blink) ctx.fillRect(nx + 3.4 * s * face - 1 * s, ny - 1 * s, 2 * s, 2.2 * s);
   // hat, tilted with the head (or just hair, if someone knocked it off)
-  const hatless = (a.hat && !a.hardHat) || a.tool === 'hat' || a.tool === 'hatbrush';
+  const hatless = (a.hat && !a.hardHat) || a.tool === 'hat';
   if (hatless) {
     ctx.fillStyle = shade(COL.hair);
     ctx.beginPath();
@@ -274,9 +275,15 @@ export function drawDigger(ctx, a, groundY, s, night, time) {
     const by = Math.min(fA.ey, bA.ey) - 4 * s;
     drawBoard(ctx, bx, by, 0.35 * face, s * 0.62, 1, shade);
   } else if (a.tool === 'stick') {
-    const ang = p.fa + p.fe + 0.12;
-    const tx = fA.ex + Math.sin(ang) * 34 * s * face;
-    const ty = fA.ey + Math.cos(ang) * 34 * s;
+    // aimed so the marshmallow hangs just over the flames, not in them
+    let ang = p.fa + p.fe + 0.12;
+    let tx = fA.ex + Math.sin(ang) * 34 * s * face;
+    let ty = fA.ey + Math.cos(ang) * 34 * s;
+    if (a.stickTo) {
+      tx = a.stickTo.x;
+      ty = a.stickTo.y;
+      ang = Math.atan2((tx - fA.ex) * face, ty - fA.ey);
+    }
     stroke(ctx, [fA.ex, fA.ey, tx, ty], '#7a5631', 1.8 * s);
     ctx.fillStyle = mix('#fff8ec', '#6b3d18', clamp(a.toast || 0, 0, 1));
     ctx.beginPath();
@@ -287,11 +294,8 @@ export function drawDigger(ctx, a, groundY, s, night, time) {
     ctx.beginPath();
     ctx.ellipse(fA.ex + 2 * s * face, fA.ey - 2 * s, 3.6 * s, 3 * s, 0, 0, TAU);
     ctx.fill();
-  } else if (a.tool === 'hat' || a.tool === 'hatbrush') {
-    const hold = a.tool === 'hatbrush' ? 4 * s : 2 * s;
-    const draw = a.hardHat && a.tool === 'hatbrush' ? drawHardHat : drawHat;
-    const tilt = a.tool === 'hat' ? -0.12 * face : (p.fa + p.fe) * face * 0.5; // carried upright; tilted when brushing
-    draw(ctx, fA.ex + hold * face, fA.ey + 2 * s, tilt, s, shade);
+  } else if (a.tool === 'hat') {
+    drawHat(ctx, fA.ex + 2 * s * face, fA.ey + 2 * s, -0.12 * face, s, shade); // carried upright
   } else if (a.tool === 'bone') {
     drawBone(ctx, fA.ex, fA.ey, (p.fa + p.fe) * face, s / CHAR, shade('#f0e6d0'));
   } else if (a.tool === 'camera') {
@@ -308,7 +312,7 @@ export function drawDigger(ctx, a, groundY, s, night, time) {
     ctx.fillRect(fA.ex - 3 * s, fA.ey - 3 * s, 6 * s, 6 * s);
     if (a.tapeTo) stroke(ctx, [fA.ex, fA.ey, a.tapeTo.x, a.tapeTo.y], shade('#f2d36b'), 1.4 * s);
   } else if (a.tool === 'hammer') {
-    const ang = p.fa + p.fe;
+    const ang = a.hammerAng ?? p.fa + p.fe;
     const tx = fA.ex + Math.sin(ang) * 10 * s * face;
     const ty = fA.ey + Math.cos(ang) * 10 * s;
     stroke(ctx, [fA.ex, fA.ey, tx, ty], shade('#7a5631'), 2.2 * s);
@@ -403,12 +407,35 @@ export function drawBoard(ctx, x, y, rot, s, squash, shade) {
   ctx.fillRect(-w / 2 + 3 * s, -h / 2 + 5 * s, w - 6 * s, h - 8 * s);
   ctx.fillStyle = shade('#cfc6b4');
   for (let i = 0; i < 4; i++) ctx.fillRect(-w / 2 + 6 * s, -h / 2 + 11 * s + i * 5 * s, w - 12 * s, 1.2 * s);
-  ctx.fillStyle = shade('#c9c6bf');
+  // the clip (in proportion to the real one on the page): plate riveted to the board, a spring
+  // roll, and the lever with its hanging hole
+  const t = -h / 2;
+  ctx.fillStyle = shade('#a9a7a1');
   ctx.beginPath();
-  ctx.roundRect(-6 * s, -h / 2 - 2 * s, 12 * s, 6 * s, 2 * s);
+  ctx.roundRect(-6 * s, t - 1 * s, 12 * s, 3.5 * s, 1 * s);
   ctx.fill();
+  ctx.fillStyle = shade('#d8d6d1');
+  ctx.beginPath();
+  ctx.moveTo(-3.6 * s, t);
+  ctx.lineTo(-2.8 * s, t - 5.5 * s);
+  ctx.lineTo(2.8 * s, t - 5.5 * s);
+  ctx.lineTo(3.6 * s, t);
+  ctx.closePath();
+  ctx.roundRect(-1.7 * s, t - 4.6 * s, 3.4 * s, 2.2 * s, 1 * s); // the hole
+  ctx.fill('evenodd');
+  ctx.fillStyle = shade('#eeede9');
+  ctx.beginPath();
+  ctx.roundRect(-4.2 * s, t - 1 * s, 8.4 * s, 1.8 * s, 0.9 * s);
+  ctx.fill();
+  ctx.fillStyle = shade('#7f7d79');
+  for (const rx of [-5, 5]) {
+    ctx.beginPath();
+    ctx.arc(rx * s, t + 0.8 * s, 0.6 * s, 0, TAU);
+    ctx.fill();
+  }
   ctx.restore();
 }
+export const BOARD_HOLE = 19.5; // the clip's hole, above the board's middle, in board units
 export const BOARD_S = 1.4; // the scene clipboard's size, times the layout scale
 
 /** Where a flung clipboard lands (screen coordinates), for the page to aim its throw at. */

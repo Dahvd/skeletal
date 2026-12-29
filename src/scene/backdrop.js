@@ -1,7 +1,7 @@
 // The dig site's scenery: landscape layers, the camp and dig props, and small live extras
 // (campfire flames, lizard, camel, tumbleweeds, shooting stars).
 
-import { TAU, mulberry, lerp, clamp, mix, skyAt, nightness } from './util.js';
+import { TAU, mulberry, lerp, clamp, mix, skyAt, nightness, trench } from './util.js';
 
 // --- background ----------------------------------------------------------------------
 
@@ -25,9 +25,41 @@ export function tentGeom(L) {
   return { x, s, base: g - 6 * s, w: 240 * s, h, dw: 34 * s, dh: h * 0.66 };
 }
 
+/**
+ * One side of the tent's roof as points from P to Q. dent ({side, u, half, d}): something hit
+ * that side, so the canvas there is pushed in by d (or out, when it springs back past flat).
+ */
+function roofEdge(P, Q, side, dent, inside) {
+  if (!dent || dent.side !== side || Math.abs(dent.d) < 0.2) return [Q];
+  const ex = Q[0] - P[0];
+  const ey = Q[1] - P[1];
+  const len = Math.hypot(ex, ey);
+  let nx = -ey / len;
+  let ny = ex / len;
+  if ((inside[0] - P[0]) * nx + (inside[1] - P[1]) * ny < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  const half = dent.half / len;
+  const pts = [];
+  for (let i = 1; i <= 28; i++) {
+    const t = i / 28;
+    const u = Math.abs(t - dent.u) / half;
+    const f = u < 1 ? 0.5 + 0.5 * Math.cos(Math.PI * u) : 0;
+    pts.push([P[0] + ex * t + nx * dent.d * f, P[1] + ey * t + ny * dent.d * f]);
+  }
+  return pts;
+}
+
 /** frontOnly: just the canvas walls (doorway left empty), drawn over him as he ducks in. */
-export function drawTent(ctx, L, night, frontOnly = false) {
+export function drawTent(ctx, L, night, frontOnly = false, dent = null) {
   const { x, s, base, w, h, dw, dh } = tentGeom(L);
+  const Lc = [x - w / 2, base];
+  const A = [x, base - h];
+  const Rc = [x + w / 2, base];
+  const mid = [x, base - h / 3];
+  const left = roofEdge(Lc, A, 'L', dent, mid);
+  const right = roofEdge(A, Rc, 'R', dent, mid);
   if (!frontOnly) {
     ctx.fillStyle = 'rgba(60,35,15,0.25)';
     ctx.beginPath();
@@ -36,15 +68,14 @@ export function drawTent(ctx, L, night, frontOnly = false) {
   }
   ctx.fillStyle = mix('#e4d6b8', '#6f6a7e', night * 0.7);
   ctx.beginPath();
-  ctx.moveTo(x - w / 2, base);
-  ctx.lineTo(x, base - h);
-  ctx.lineTo(x + w / 2, base);
+  ctx.moveTo(...Lc);
+  for (const p of [...left, ...right]) ctx.lineTo(...p);
   ctx.closePath();
   ctx.fill();
   ctx.fillStyle = mix('#c4b28e', '#575368', night * 0.7);
   ctx.beginPath();
-  ctx.moveTo(x, base - h);
-  ctx.lineTo(x + w / 2, base);
+  ctx.moveTo(...A);
+  for (const p of right) ctx.lineTo(...p);
   ctx.lineTo(x + w * 0.22, base);
   ctx.closePath();
   ctx.fill();
@@ -128,9 +159,9 @@ function drawCampfireBase(ctx, L, night) {
 
 /** Work light on a tripod behind the pit; its head points down at the dig. */
 export function lampGeom(L) {
-  const { pitX, ground, s, pitRx } = L;
+  const { pitX, ground, s, pitRx, pitRy } = L;
   const baseX = pitX + pitRx * 0.45;
-  const baseY = ground - 20 * s;
+  const baseY = ground - pitRy - 12 * s; // just behind the trench
   const headX = baseX - 12 * s;
   const headY = baseY - 84 * s;
   return { baseX, baseY, headX, headY };
@@ -176,32 +207,77 @@ function drawLampStand(ctx, L, night) {
 }
 
 function drawPit(ctx, L, night) {
-  const { pitX: x, ground: g, s, pitRx: rx, pitRy: ry } = L;
-  const y = g + 4 * s;
-  ctx.fillStyle = mix('#9b6a3c', '#4a4257', night * 0.6);
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx + 8 * s, ry + 4 * s, 0, 0, TAU);
-  ctx.fill();
-  ctx.fillStyle = mix('#6e4a28', '#352f40', night * 0.6);
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
-  ctx.fill();
-  // stakes + string grid
-  ctx.strokeStyle = '#7a5631';
-  ctx.lineWidth = 3 * s;
-  const stakes = [-rx - 18 * s, rx + 18 * s];
-  ctx.beginPath();
-  for (const dx of stakes) {
-    ctx.moveTo(x + dx, y + 2 * s);
-    ctx.lineTo(x + dx, y - 26 * s);
+  const { s } = L;
+  const T = trench(L);
+  const { x, yb, yf, hb, hf, wall } = T;
+  const sh = (c, k = 0.6) => mix(c, '#352f40', night * k);
+  const poly = (pts) => {
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+    ctx.closePath();
+    ctx.fill();
+  };
+  // the dug-over ground around the rim
+  ctx.fillStyle = sh('#b98650');
+  poly([[x - hb - 7 * s, yb - 4 * s], [x + hb + 7 * s, yb - 4 * s], [x + hf + 9 * s, yf + 5 * s], [x - hf - 9 * s, yf + 5 * s]]);
+  // the opening, then the back wall (in layers, like your board), the side walls and the floor
+  ctx.fillStyle = sh('#4e331d');
+  poly([[x - hb, yb], [x + hb, yb], [x + hf, yf], [x - hf, yf]]);
+  const [fbl, fbr, ffr, ffl] = T.floor;
+  const bands = ['#8d5d33', '#7b4f2b', '#6b4426'];
+  for (let i = 0; i < 3; i++) {
+    const t0 = i / 3;
+    const t1 = (i + 1) / 3;
+    const at = (t, side) => [side < 0 ? lerp(x - hb, fbl[0], t) : lerp(x + hb, fbr[0], t), lerp(yb, yb + wall, t)];
+    ctx.fillStyle = sh(bands[i]);
+    poly([at(t0, -1), at(t0, 1), at(t1, 1), at(t1, -1)]);
   }
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(232,206,150,0.9)';
-  ctx.lineWidth = 1.2 * s;
+  ctx.fillStyle = sh('#5a3a20');
+  poly([[x - hb, yb], fbl, ffl, [x - hf, yf]]);
+  ctx.fillStyle = sh('#6a4526');
+  poly([[x + hb, yb], fbr, ffr, [x + hf, yf]]);
+  ctx.fillStyle = sh('#8a5f36');
+  poly(T.floor);
+  // the near rim's edge catching the light
+  ctx.strokeStyle = sh('#d3a56c');
+  ctx.lineWidth = 2 * s;
   ctx.beginPath();
-  ctx.moveTo(x + stakes[0], y - 22 * s);
-  ctx.quadraticCurveTo(x, y - 14 * s, x + stakes[1], y - 22 * s);
+  ctx.moveTo(x - hf, yf);
+  ctx.lineTo(x + hf, yf);
   ctx.stroke();
+}
+
+export const STAKE_DOWN = 26; // a stake's height once it's hammered in, in layout units
+export const STAKE_UP = 38; // ...and as it stands before he's set up the day's site
+
+/** The trench's four corner stakes (live: he hammers them in). */
+export function drawStakes(ctx, L, night, st, time) {
+  const { s } = L;
+  const T = trench(L);
+  const tops = T.corners.map(([cx, cy], i) => {
+    const k = i === 0 || i === 3 ? 0.9 : 1; // the back two, a touch smaller
+    return [cx, cy - st.h[i] * s * k, k];
+  });
+  T.corners.forEach(([cx, cy], i) => {
+    const [, ty, k] = tops[i];
+    const hw = 2.2 * s * k;
+    // a pale wooden stake, outlined so it shows against the dirt, with a twist of flagging tape
+    ctx.fillStyle = mix('#dcb983', '#6a6070', night * 0.55);
+    ctx.strokeStyle = mix('#5e3f22', '#2c2630', night * 0.5);
+    ctx.lineWidth = 1 * s;
+    ctx.beginPath();
+    ctx.rect(cx - hw, ty, hw * 2, cy + 2 * s - ty);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = mix('#ee6a2a', '#7a4a48', night * 0.5);
+    ctx.fillRect(cx - hw - 0.5 * s, ty + 1.5 * s * k, hw * 2 + s, 3 * s * k);
+    ctx.beginPath();
+    ctx.moveTo(cx + hw, ty + 2 * s * k);
+    ctx.lineTo(cx + hw + 5 * s * k, ty + 6 * s * k + Math.sin(time * 3 + i) * s);
+    ctx.lineTo(cx + hw + 3.5 * s * k, ty + 7.5 * s * k + Math.sin(time * 3 + i) * s);
+    ctx.closePath();
+    ctx.fill();
+  });
 }
 
 function drawSign(ctx, L, night) {
@@ -395,10 +471,39 @@ function drawNear(ctx, L, night, layers) {
   }
 
   drawSign(ctx, L, night);
-  drawTent(ctx, L, night);
+  drawPeg(ctx, L, night);
+}
+
+/** The tent (live, so a bone can dent it) and what stands in front of it. */
+export function drawCamp(ctx, L, night, dent) {
+  drawTent(ctx, L, night, false, dent);
   drawCampfireBase(ctx, L, night);
   drawLampStand(ctx, L, night);
   drawPit(ctx, L, night);
+}
+
+/** The peg near the dig-rules sign's bottom-right corner: he hangs the clipboard on it. */
+export function signPeg(L) {
+  const { signX: x, s } = L;
+  return { x: x + 118 * s - 22 * s, y: L.ground - 34 * s - 92 * s - 12 * s };
+}
+
+/** A wooden peg sticking out of the sign (drawn again over a clipboard hung on it). */
+export function drawPeg(ctx, L, night) {
+  const { x, y } = signPeg(L);
+  const s = L.s;
+  ctx.fillStyle = 'rgba(40,25,10,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(x + 1 * s, y + 1.5 * s, 2.8 * s, 2.3 * s, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = mix('#6b4a2b', '#352c38', night * 0.6);
+  ctx.beginPath();
+  ctx.arc(x, y, 2.4 * s, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = mix('#a77d50', '#4d4352', night * 0.6);
+  ctx.beginPath();
+  ctx.arc(x - 0.7 * s, y - 0.7 * s, 1 * s, 0, TAU);
+  ctx.fill();
 }
 
 
