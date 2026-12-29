@@ -369,6 +369,8 @@ a:hover { color: var(--accent-dark); }
 }
 
 footer { margin-top: 12px; text-align: center; }
+.first-tip { margin: 0; font-style: italic; color: var(--muted); font-size: 15px; }
+.dev-reset { margin-left: 14px; color: var(--accent); }
 .link { background: none; border: 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-size: 15px; padding: 8px; }
 
 /* About / credits */

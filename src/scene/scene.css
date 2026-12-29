@@ -1,0 +1,149 @@
+/* Dig site prototype: scene behind, game on a clipboard. Narrow screens get the plain game. */
+
+.scene-canvas { display: none; }
+
+@media (min-width: 1100px) {
+  body { background: #c99459; }
+  .scene-canvas {
+    display: block;
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 0;
+    touch-action: none;
+  }
+  /* Clicks outside the clipboard reach the scene (him, the bones, the crate). */
+  .clip-wrap { pointer-events: none; }
+  .clip { pointer-events: auto; }
+  /* The clipboard always fits the window: the page never scrolls, the sheet does. */
+  html, body { height: 100%; overflow: hidden; }
+  .clip-wrap {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    justify-content: center;
+    height: 100vh;
+    box-sizing: border-box;
+    padding: 58px 0 30px;
+  }
+  .clip {
+    position: relative;
+    width: 580px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    transform: rotate(-0.5deg);
+  }
+  .clip-board {
+    position: absolute;
+    inset: -30px -22px -24px -22px;
+    border-radius: 14px;
+    background:
+      repeating-linear-gradient(92deg, #ffffff08 0 3px, #0000 3px 9px),
+      repeating-linear-gradient(88deg, #00000010 0 2px, #0000 2px 13px),
+      linear-gradient(160deg, #b78a57, #9a6f41);
+    box-shadow: 0 22px 48px #0006, inset 0 0 0 1px #ffffff22, inset 0 -3px 0 #0002;
+  }
+  .clip-under {
+    position: absolute;
+    inset: 6px -4px -6px 4px;
+    background: #f1ece0;
+    transform: rotate(1.3deg);
+    box-shadow: 0 1px 3px #0003;
+  }
+  .clip-clamp {
+    position: absolute;
+    top: -46px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 150px;
+    height: 52px;
+    z-index: 3;
+    background: linear-gradient(180deg, #e9e7e2, #a9a7a1 55%, #d6d4cf);
+    border-radius: 10px 10px 6px 6px;
+    box-shadow: 0 4px 8px #0006, inset 0 1px 0 #fff;
+  }
+  .clip-clamp::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 8px;
+    transform: translateX(-50%);
+    width: 40px;
+    height: 16px;
+    border-radius: 8px;
+    background: #5e5c58;
+    box-shadow: inset 0 2px 3px #0008;
+  }
+  .clip-clamp::after {
+    content: '';
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: -8px;
+    height: 12px;
+    background: linear-gradient(180deg, #bdbbb5, #8f8d88);
+    border-radius: 0 0 4px 4px;
+  }
+  .clip-tape {
+    position: absolute;
+    top: -24px;
+    left: 16px;
+    z-index: 3;
+    background: #efe2b8e6;
+    color: #4d3f26;
+    font-family: 'Caveat', cursive;
+    font-size: 21px;
+    font-weight: 700;
+    padding: 1px 14px;
+    transform: rotate(-3deg);
+    box-shadow: 0 1px 2px #0003;
+  }
+  .clip-sheet {
+    position: relative;
+    z-index: 1;
+    background-color: #fdfbf5;
+    background-image: linear-gradient(#bcd3e02e 1px, #0000 1px), linear-gradient(90deg, #bcd3e02e 1px, #0000 1px);
+    background-size: 16px 16px;
+    border-radius: 2px;
+    box-shadow: 0 1px 3px #0003;
+    padding-top: 14px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #c9bda5 transparent;
+  }
+  .clip-sheet .app { max-width: none; }
+}
+
+/* Flicking the clipboard away (only once the day's dig is done). */
+@media (min-width: 1100px) {
+  .clip.can-flick .clip-board,
+  .clip.can-flick .clip-clamp,
+  .clip.can-flick .clip-tape { cursor: grab; }
+  .clip.dragging,
+  .clip.dragging * { cursor: grabbing !important; user-select: none; }
+  .clip-return {
+    position: fixed;
+    left: 50%;
+    bottom: 26px;
+    transform: translateX(-50%);
+    z-index: 2;
+    pointer-events: auto;
+    font: 600 17px/1 'Caveat', cursive;
+    font-size: 22px;
+    color: #4d3f26;
+    background: #efe2b8;
+    border: 1.5px solid #4d3f26;
+    border-radius: 10px;
+    padding: 8px 18px 6px;
+    box-shadow: 0 3px 10px #0004;
+    cursor: pointer;
+  }
+  .clip-return:hover { background: #f6ecc9; }
+}
+.clip-return { display: none; }
+@media (min-width: 1100px) { .clip-return { display: block; } }

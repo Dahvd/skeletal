@@ -29,6 +29,15 @@ export function loadGame(category, dateKey) {
   return c.games[dateKey] || { layer: 1, history: [], guesses: [], status: 'playing', hintUsed: false };
 }
 
+export const freshGame = () => ({ layer: 1, history: [], guesses: [], status: 'playing', hintUsed: false });
+
+/** Dev only: forget one day's game so it can be replayed (stats are left alone). */
+export function resetGame(category, dateKey) {
+  const data = load();
+  delete cat(data, category).games[dateKey];
+  save(data);
+}
+
 export function saveGame(category, dateKey, game) {
   const data = load();
   const c = cat(data, category);

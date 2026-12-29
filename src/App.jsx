@@ -19,9 +19,10 @@ import {
 import { buildIndex } from './lib/match.js';
 import { loadSpecimen } from './lib/image.js';
 import { boneGrid, buildLayers, CLEAR_ALL, LAYER_COUNT } from './lib/reveal.js';
-import { loadGame, loadStats, saveGame } from './lib/storage.js';
+import { freshGame, loadGame, loadStats, resetGame, saveGame } from './lib/storage.js';
 import { loadPractice, nextPractice, savePractice } from './lib/practice.js';
 import { loadSettings, saveSettings } from './lib/settings.js';
+import { publishDig } from './lib/digEvents.js';
 
 const enabledCategories = CATEGORIES.filter((c) => c.enabled);
 
@@ -44,11 +45,12 @@ function useLocalDate() {
   return dateKey;
 }
 
-export default function App() {
+/** introPopup=false: no welcome modal on a first visit; a one-line tip above the guess box instead. */
+export default function App({ introPopup = true }) {
   const dateKey = useLocalDate();
   const [category, setCategory] = useState(enabledCategories[0].id);
   const [settings, setSettings] = useState(loadSettings);
-  const [showAbout, setShowAbout] = useState(() => !settings.seenIntro);
+  const [showAbout, setShowAbout] = useState(() => introPopup && !settings.seenIntro);
   const [dig, setDig] = useState(null); // { specimen, fineOrder, coverage, isPlaceholder, seed }
   const [mode, setMode] = useState('daily'); // 'daily' | 'practice'
   const [dailyGame, setDailyGame] = useState(() => loadGame(category, dateKey));
@@ -92,10 +94,24 @@ export default function App() {
     setMessage('');
   };
 
+  // Dev only (npm run dev): replay the current puzzle from brush 1.
+  const devReset = () => {
+    setMessage('');
+    if (isPractice) {
+      const next = { ...practice, game: freshGame() };
+      savePractice(category, next);
+      setPractice(next);
+    } else {
+      resetGame(category, dateKey);
+      setDailyGame(loadGame(category, dateKey));
+    }
+    document.querySelector('.app')?.scrollIntoView({ block: 'start' });
+  };
+
   const onNextPractice = () => {
     setMessage('');
     setPractice(nextPractice(category, dateKey, practice));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    document.querySelector('.app')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
 
   // Load the image and precompute every brush's mask for this seed.
@@ -131,6 +147,24 @@ export default function App() {
   );
 
   const playing = game.status === 'playing';
+
+  // Let the dig-site scene (if any) mirror this board.
+  useEffect(() => {
+    if (!dig || dig.seed !== seed) return;
+    publishDig({
+      key: seed,
+      specimen: dig.specimen,
+      fineOrder: dig.fineOrder,
+      layer: game.layer,
+      status: game.status,
+      started: game.history.length > 0,
+      misses: game.history.filter((h) => h === 'miss').length,
+      answer: game.status !== 'playing' ? puzzle?.common_name ?? null : null, // only once it's no secret
+      number,
+      practice: !!isPractice,
+    });
+  }, [dig, seed, game.layer, game.status, game.history.length, number, isPractice, puzzle]);
+
   // Optional habitat hint: free (no brush cost) but recorded, and shown in the share result.
   const onHint = () => {
     if (!playing || game.hintUsed) return;
@@ -151,6 +185,7 @@ export default function App() {
 
   const onGuess = (answer) => {
     if (!playing) return;
+    if (!settings.seenIntro) changeSettings({ seenIntro: true });
     if (game.guesses.includes(answer)) {
       setMessage(`You already ruled out ${answer}.`);
       return;
@@ -273,6 +308,9 @@ export default function App() {
 
       {playing ? (
         <>
+          {!introPopup && !settings.seenIntro && game.guesses.length === 0 && (
+            <p className="first-tip">First dig? Name the animal. Each wrong guess brushes away more dirt.</p>
+          )}
           <GuessInput index={index} onGuess={onGuess} onUnknown={onUnknown} disabled={!playing} />
           <div className="actions">
             {game.hintUsed ? (
@@ -316,6 +354,11 @@ export default function App() {
         <button className="link" onClick={() => setShowAbout(true)}>
           How to play · Credits
         </button>
+        {import.meta.env.DEV && (
+          <button className="link dev-reset" onClick={devReset}>
+            Reset puzzle (dev)
+          </button>
+        )}
       </footer>
 
       {showAbout && (
