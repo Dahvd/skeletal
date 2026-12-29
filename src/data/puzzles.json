@@ -134,7 +134,9 @@
     "image_path": "/images/elephant.webp",
     "avoid_box_layer_1": "0.07,0.05,0.38,0.53",
     "hide": [
-      { "box": "0.07,0.37,0.23,0.25", "until": 4 }
+      { "box": "0.23,0.36,0.08,0.12", "until": 3 },
+      { "box": "0.15,0.37,0.09,0.21", "until": 4 },
+      { "box": "0.05,0.44,0.11,0.20", "until": 5 }
     ],
     "source_url": "https://commons.wikimedia.org/wiki/File:Erfurt_-_Th%C3%BCringer_Zoopark_-_Loxodonta_africana_-_Skeleton.jpg",
     "creator": "H. Zell (Thüringer Zoopark, Erfurt)",
