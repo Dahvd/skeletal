@@ -92,6 +92,18 @@ export function parseBox(str) {
   return { x, y, w, h };
 }
 
+/** Per-specimen hide areas: [{box: "x,y,w,h", until: 3}] -> [{x, y, w, h, until}]. */
+export function parseHides(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((h) => {
+      const box = parseBox(h && h.box);
+      const until = Math.round(Number(h && h.until));
+      return box && until >= 2 && until <= 5 ? { ...box, until } : null;
+    })
+    .filter(Boolean);
+}
+
 /** Day number of a category's daily dig, counting its first scheduled day as No. 1. */
 export function dailyNumber(category, dateKey) {
   const list = puzzlesFor(category);

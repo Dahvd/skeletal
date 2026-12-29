@@ -13,6 +13,7 @@ import {
   guessPool,
   localDateKey,
   parseBox,
+  parseHides,
   shortDate,
 } from './lib/daily.js';
 import { buildIndex } from './lib/match.js';
@@ -105,7 +106,7 @@ export default function App() {
     loadSpecimen(puzzle).then(({ canvas, isPlaceholder }) => {
       if (cancelled) return;
       const grid = boneGrid(canvas);
-      const { fineOrder, coverage } = buildLayers(grid, seed, parseBox(puzzle.avoid_box_layer_1));
+      const { fineOrder, coverage } = buildLayers(grid, seed, parseBox(puzzle.avoid_box_layer_1), parseHides(puzzle.hide));
       setDig({ specimen: canvas, fineOrder, coverage, isPlaceholder, seed });
     });
     return () => {

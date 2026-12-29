@@ -67,6 +67,29 @@
       "brighten": false
     }
   },
+  "chinese-water-deer": {
+    "animal": "Chinese water deer",
+    "category": "modern",
+    "image_path": "/images/chinese-water-deer.webp",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Chinese_water_deer_(Hydropotes_inermis)_skeleton_at_the_Royal_Veterinary_College_anatomy_museum.JPG",
+    "file_title": "File:Chinese water deer (Hydropotes inermis) skeleton at the Royal Veterinary College anatomy museum.JPG",
+    "creator": "Mrjohncummings",
+    "credit": "Own work",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "license_trust": "normal",
+    "changes": "background removed, cropped and resized",
+    "retrieved": "2026-12-21",
+    "applied": "2026-12-23",
+    "pick_reason": "your choice",
+    "spec": {
+      "method": "rembg",
+      "model": "birefnet-general-lite",
+      "keep_largest": true,
+      "min_area": 200,
+      "brighten": false
+    }
+  },
   "crocodile": {
     "animal": "Crocodile",
     "category": "modern",
@@ -100,22 +123,41 @@
     "animal": "Deer",
     "category": "modern",
     "image_path": "/images/deer.webp",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Chinese_water_deer_(Hydropotes_inermis)_skeleton_at_the_Royal_Veterinary_College_anatomy_museum.JPG",
-    "file_title": "File:Chinese water deer (Hydropotes inermis) skeleton at the Royal Veterinary College anatomy museum.JPG",
-    "creator": "Mrjohncummings",
-    "credit": "Own work",
-    "license": "CC BY-SA 3.0",
-    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Sambar_deer_skeleton_at_MAV-USP.jpg",
+    "file_title": "File:Sambar deer skeleton at MAV-USP.jpg",
+    "creator": "Museum of Veterinary Anatomy FMVZ USP / Wagner Souza e Silva, edited by Rodrigo Tetsuo Argenton",
+    "credit": "Museum of Veterinary Anatomy FMVZ USP",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
     "license_trust": "normal",
     "changes": "background removed, cropped and resized",
-    "retrieved": "2026-12-21",
-    "applied": "2026-12-23",
+    "retrieved": "2026-12-28",
+    "applied": "2026-12-28",
     "pick_reason": "your choice",
     "spec": {
       "method": "rembg",
-      "model": "birefnet-general-lite",
-      "keep_largest": true,
+      "lo": 40.0,
+      "hi": 95.0,
       "min_area": 200,
+      "model": "birefnet-general",
+      "keep_largest": true,
+      "bone_only": false,
+      "erase": [
+        [
+          0.764,
+          0.5,
+          0.808,
+          0.533,
+          60
+        ],
+        [
+          0.773,
+          0.577,
+          0.817,
+          0.607,
+          60
+        ]
+      ],
       "brighten": false
     }
   },

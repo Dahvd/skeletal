@@ -8,7 +8,10 @@
 //
 // Layers 1–4 open new patches and widen old ones ("breadth first, then connect": early
 // layers mostly open new patches across the body, later layers mostly join them up),
-// using a noisy Dijkstra flood over a "crack" cost field. The flood runs cheaply along bone and expensively across empty background,
+// using a noisy Dijkstra flood over a "crack" cost field. Per-specimen HIDE areas (tusks,
+// antlers, a beak: the giveaways) are hard-blocked until their brush: nothing inside one is
+// cleared earlier, and the layer takes its bone budget from the rest of the body.
+// The flood runs cheaply along bone and expensively across empty background,
 // and only cells within a ragged margin of bone are cleared: pockets become trenches
 // that hug the skeleton instead of holes in empty ground. Each layer grows until its
 // share of bone pixels hits the target. Layer 5 brushes off the rest of the skeleton but
@@ -250,6 +253,9 @@ function pickFar(rng, boneCells, revealed, want, avoid) {
 // --- main ----------------------------------------------------------------------
 
 /**
+ * `avoidBox` (soft): no pockets start in it on layers 1–2, and floods cross it slowly.
+ * `hides` (hard): [{x, y, w, h, until}] shares of the canvas; cells inside stay buried
+ * until brush `until` (2–5).
  * Returns {
  *   order:      Float32Array (GW*GH) dig order per cell, in [0, LAYER_COUNT - 1 + ORDER_SPAN]
  *   fineOrder:  Float32Array (FW*FH) the same, resampled with smooth, crumbly edges
@@ -257,7 +263,7 @@ function pickFar(rng, boneCells, revealed, want, avoid) {
  *   centers:    pocket start points with their layer
  * }
  */
-export function buildLayers({ counts, total }, seed, avoidBox) {
+export function buildLayers({ counts, total }, seed, avoidBox, hides = []) {
   const rng = rngFrom(seed, 'centers');
   const order = new Float32Array(N).fill(LAYER_COUNT - 1);
   const coverage = [];
@@ -281,6 +287,17 @@ export function buildLayers({ counts, total }, seed, avoidBox) {
       if (inBox(px, py, avoidBox)) avoidCells[i] = 1;
     }
   }
+  // Hard-hidden areas: hideUntil[i] = first brush (1-based) that may clear cell i.
+  const hideUntil = new Uint8Array(N);
+  for (const h of hides || []) {
+    for (let i = 0; i < N; i++) {
+      const { px, py } = cellPx(i);
+      if (inBox(px, py, h)) hideUntil[i] = Math.max(hideUntil[i], h.until);
+    }
+  }
+  let layerNow = 0; // 0-based layer being built
+  const blocked = (i) => hideUntil[i] > layerNow + 1;
+
   // Ragged margin of rock cleared around bone.
   const toBone = bfsDistance((i) => counts[i] > 0);
   const marginNoise = valueNoise(rngFrom(seed, 'margin'), GW, GH, 40, 27);
@@ -315,7 +332,7 @@ export function buildLayers({ counts, total }, seed, avoidBox) {
       const [d, i] = heap.pop();
       if (done[i] || d > dist[i]) continue;
       done[i] = 1;
-      if (!revealed[i] && diggable[i]) {
+      if (!revealed[i] && diggable[i] && !blocked(i)) {
         revealed[i] = 1;
         bone += counts[i];
         dug.push(i, d);
@@ -327,7 +344,7 @@ export function buildLayers({ counts, total }, seed, avoidBox) {
         const ny = y + (k === 2 ? 1 : k === 3 ? -1 : 0);
         if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
         const j = ny * GW + nx;
-        if (done[j]) continue;
+        if (done[j] || blocked(j)) continue;
         let step = crack[j];
         if (!counts[j] && target !== Infinity) step *= BACKGROUND_COST;
         if (useAvoid && avoidCells[j]) step *= AVOID_COST;
@@ -351,14 +368,20 @@ export function buildLayers({ counts, total }, seed, avoidBox) {
   };
 
   for (let l = 0; l < LAYER_COUNT - 1; l++) {
+    layerNow = l;
     const useAvoid = l <= 1 ? avoidBox : null;
+    const open = startCells.filter((c) => !blocked(c));
+    const starts = open.length ? open : startCells;
     const picked =
       l === 0
-        ? pickSpread(rng, startCells, 2 + (rng() < 0.5 ? 1 : 0), MIN_CENTER_DIST, useAvoid)
-        : pickFar(rng, startCells, revealed, NEW_POCKETS[l], useAvoid);
+        ? pickSpread(rng, starts, 2 + (rng() < 0.5 ? 1 : 0), MIN_CENTER_DIST, useAvoid)
+        : pickFar(rng, starts, revealed, NEW_POCKETS[l], useAvoid);
     centers.push(...picked.map((c) => ({ ...c, layer: l + 1 })));
     const start = bone;
-    const target = LAYER_TARGETS[l] * total;
+    // Hidden bone can't count toward this layer: cap the target below what's reachable.
+    let hiddenBone = 0;
+    for (const i of boneCells) if (blocked(i)) hiddenBone += counts[i];
+    const target = Math.max(start, Math.min(LAYER_TARGETS[l] * total, 0.92 * (total - hiddenBone)));
     // Phase 1: new patches only, up to their share of this layer's budget.
     const fresh = picked.length
       ? flood(picked.map((c) => c.cell), false, useAvoid, start + NEW_SHARE[l] * (target - start))
@@ -370,6 +393,7 @@ export function buildLayers({ counts, total }, seed, avoidBox) {
     assignOrder(l, widen);
     coverage.push(bone / total);
   }
+  layerNow = LAYER_COUNT - 1;
   // Final layer: the rest of the skeleton (every bone cell is diggable), crumbling outward
   // from the pockets. Ground beyond the margin stays buried.
   assignOrder(LAYER_COUNT - 1, flood([], true, null, Infinity));

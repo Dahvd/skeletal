@@ -90,6 +90,12 @@ are nested and the board animates as a continuous crumble between them.
 - A noisy Dijkstra flood over a ridged "crack" cost field grows each layer until bone
   coverage hits 13.5% / 30% / 50% / 75%. It runs cheaply along bone, expensively across
   empty ground, and slowly inside the avoid box on layers 1–2.
+- **Hide areas** (`hide` in each puzzle row) keep the giveaway parts buried: tusks, antlers,
+  beaks, wing fingers, necks. Each is `{ "box": "x,y,w,h", "until": N }` in shares of the
+  1200x800 canvas; nothing inside is cleared before brush N (2–5), and earlier brushes take
+  their share of bone from the rest of the body. Unlike the soft avoid box, this is a hard
+  block. Check them on `/debug.html` (outlines show each box and its brush; `?only=Deer,Elephant`
+  narrows the list, `?boxes=0` hides the outlines).
 - Only rock within a ragged 8–24px margin of bone is cleared on layers 1–4, so pockets
   are trenches that follow the skeleton rather than holes in empty ground. Layer 5
   brushes off the rest of the bones; ground beyond the margin stays buried (orders from `NEVER`)

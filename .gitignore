@@ -7,3 +7,5 @@ raw_images/candidates/
 raw_images/review/
 raw_images/chosen/
 .venv/
+raw_images/candidates_old/
+__pycache__/

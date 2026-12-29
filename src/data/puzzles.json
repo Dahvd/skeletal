@@ -35,6 +35,10 @@
     "fact_source": "https://en.wikipedia.org/wiki/Megabat",
     "image_path": "/images/bat.webp",
     "avoid_box_layer_1": "0.44,0.20,0.10,0.14",
+    "hide": [
+      { "box": "0.05,0.35,0.20,0.34", "until": 3 },
+      { "box": "0.72,0.35,0.23,0.27", "until": 3 }
+    ],
     "source_url": "https://commons.wikimedia.org/wiki/File:Horniman_fruit_bat_skin_skeleton.jpg",
     "creator": "Cmglee (Horniman Museum, London)",
     "license": "CC BY-SA 3.0",
@@ -57,6 +61,9 @@
     "fact_source": "https://en.wikipedia.org/wiki/Flamingo",
     "image_path": "/images/flamingo.webp",
     "avoid_box_layer_1": "0.56,0.04,0.11,0.12",
+    "hide": [
+      { "box": "0.56,0.06,0.10,0.09", "until": 4 }
+    ],
     "source_url": "https://commons.wikimedia.org/wiki/File:Phoenicopterus_roseus_Natural_History_Museum_University_of_Pisa_AV_7157.jpg",
     "creator": "Stefano Puzzuoli (Natural History Museum, University of Pisa)",
     "license": "CC BY-SA 4.0",
@@ -101,6 +108,9 @@
     "fact_source": "https://en.wikipedia.org/wiki/Platypus",
     "image_path": "/images/platypus.webp",
     "avoid_box_layer_1": "0.05,0.34,0.26,0.26",
+    "hide": [
+      { "box": "0.05,0.39,0.15,0.17", "until": 3 }
+    ],
     "source_url": "https://commons.wikimedia.org/wiki/File:Platypus_skeleton_(Reeve_001560-1),_National_Museum_of_Health_and_Medicine_(4880218750).jpg",
     "creator": "National Museum of Health and Medicine (Otis Historical Archives)",
     "license": "CC BY 2.0",
@@ -123,6 +133,9 @@
     "fact_source": "https://en.wikipedia.org/wiki/African_bush_elephant",
     "image_path": "/images/elephant.webp",
     "avoid_box_layer_1": "0.07,0.05,0.38,0.53",
+    "hide": [
+      { "box": "0.07,0.37,0.23,0.25", "until": 4 }
+    ],
     "source_url": "https://commons.wikimedia.org/wiki/File:Erfurt_-_Th%C3%BCringer_Zoopark_-_Loxodonta_africana_-_Skeleton.jpg",
     "creator": "H. Zell (Thüringer Zoopark, Erfurt)",
     "license": "CC BY-SA 3.0",
@@ -356,15 +369,42 @@
     "category": "modern",
     "habitat_group": "Land",
     "common_name": "Deer",
+    "specimen_species": "Sambar",
+    "scientific_name": "Rusa unicolor",
+    "aliases": ["white-tailed deer", "whitetail", "roe deer", "red deer", "fallow deer", "mule deer", "sambar", "sambar deer", "stag", "doe", "buck"],
+    "habitat": "Forests of the Indian subcontinent, South China and Southeast Asia",
+    "size_note": "Up to 160 cm (5 ft 3 in) at the shoulder; stags weigh 225–320 kg (496–705 lb)",
+    "fun_fact": "Antlers are shed and regrown every year, and they grow faster than any other mammal bone.",
+    "fact_source": "https://en.wikipedia.org/wiki/Antler",
+    "image_path": "/images/deer.webp",
+    "hide": [
+      { "box": "0.27,0.03,0.20,0.30", "until": 3 }
+    ],
+    "source_url": "https://commons.wikimedia.org/wiki/File:Sambar_deer_skeleton_at_MAV-USP.jpg",
+    "creator": "Museum of Veterinary Anatomy FMVZ USP / Wagner Souza e Silva, edited by Rodrigo Tetsuo Argenton",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "changes": "background removed, cropped and resized",
+    "historical_flag": false,
+    "pool": "daily"
+  },
+  {
+    "date": "2027-01-11",
+    "category": "modern",
+    "habitat_group": "Land",
+    "common_name": "Chinese water deer",
     "specimen_species": "Chinese water deer",
     "scientific_name": "Hydropotes inermis",
-    "aliases": ["water deer", "chinese water deer", "hydropotes inermis", "white-tailed deer", "whitetail", "roe deer", "red deer"],
+    "aliases": ["water deer", "vampire deer", "hydropotes inermis"],
     "habitat": "Reed beds, riverbanks, and wetlands of eastern China and Korea",
     "size_note": "A small deer; bucks’ tusk-like canines grow up to about 3 inches (8 cm) long",
     "fun_fact": "Water deer have no antlers. Instead, males grow long tusk-like canine teeth, unlike any other living true deer.",
     "fact_source": "https://en.wikipedia.org/wiki/Water_deer",
-    "image_path": "/images/deer.webp",
+    "image_path": "/images/chinese-water-deer.webp",
     "avoid_box_layer_1": "0.16,0.06,0.15,0.20",
+    "hide": [
+      { "box": "0.15,0.14,0.07,0.10", "until": 3 }
+    ],
     "source_url": "https://commons.wikimedia.org/wiki/File:Chinese_water_deer_(Hydropotes_inermis)_skeleton_at_the_Royal_Veterinary_College_anatomy_museum.JPG",
     "creator": "Mrjohncummings (Royal Veterinary College anatomy museum)",
     "license": "CC BY-SA 3.0",
