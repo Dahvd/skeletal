@@ -71,7 +71,7 @@ export function startScene(canvas) {
     setStage(n) {
       w.wrap.stage = n;
       if (n >= 1) Object.assign(w.wrap, { left: 0, leftTo: 0 });
-      if (n >= 3) w.wrap.crate = 'gone';
+      if (n >= 3 && w.wrap.crate !== 'truck') w.wrap.crate = 'gone'; // (on the truck, it leaves with it)
       w.saveDay();
     },
     /** Lob something from one point to another; returns the flight (o.done once it lands). */
@@ -1037,7 +1037,10 @@ export function startScene(canvas) {
           t.x += t.v * L.s * dt;
           if (Math.random() < 0.5) parts.push({ kind: 'dust', x: t.x - 60 * TRUCK * L.s, y: truckY() - 4 * L.s, vx: rand(-60, -20) * L.s, vy: rand(-30, -10) * L.s, g: 0, life: 1, decay: 0.9, size: 1 });
         }
-        if (t.x > L.W + 80 * TRUCK * L.s) wr.truck = null;
+        if (t.x > L.W + 80 * TRUCK * L.s) {
+          wr.truck = null;
+          if (wr.crate === 'truck') wr.crate = 'gone';
+        }
       }
     }
   }

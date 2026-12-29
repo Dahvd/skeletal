@@ -377,6 +377,10 @@ export function* wrapUp(w) {
     a.say = say(pick(['Ready for the museum!', 'Another one for the collection.']), 2.2);
     yield wait(1.4, 'wipe');
   } else {
+    if (wr.crate === 'truck' && (!wr.truck || wr.truck.mode === 'out')) {
+      w.setStage(3); // already on its way
+      return;
+    }
     yield walkTo(atCrate);
     a.face = 1;
     if (!wr.truck) {
@@ -402,11 +406,13 @@ export function* wrapUp(w) {
       yield wait(0.6, 'heave');
       yield wait(0.8, 'wipe');
     }
+    // the delivery counts from the moment it pulls away: the truck drives off on its own, so
+    // tapping him or flinging the clipboard while he waves can't send it round again
     w.truck('out');
+    w.setStage(3);
     a.say = say(pick(['Careful with it!', 'See you at the museum!']), 2.4);
     yield wait(2.2, 'wave', { wave: true });
     while (wr.truck) yield wait(0.3, 'look');
-    w.setStage(3);
     yield wait(0.8, 'stand');
   }
 }
